@@ -1,3 +1,4 @@
 
 # Skill symlinks made by link-skills.sh -- machine-specific, local only.
 .claude/skills/
+.DS_Store
