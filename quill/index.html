@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quill: hold a key, talk, and your words appear where you're typing</title>
-<meta name="description" content="Quill is a free, open-source Mac menu-bar app. Hold Right Option, talk, let go: your words are pasted where you're typing. Runs entirely on your Mac. Records meetings too.">
+<title>Quill: dictation for Mac</title>
+<meta name="description" content="Free dictation for Mac. Hold a key and talk; the text goes where your cursor is. Runs on your Mac. Records meetings too.">
 <link rel="canonical" href="https://millwrightsoftware.com/quill/">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Millwright Software">
-<meta property="og:title" content="Quill: hold a key, talk, and your words appear where you're typing">
-<meta property="og:description" content="Free, open-source dictation for Mac. Runs entirely on your Mac. Records meetings too.">
+<meta property="og:title" content="Quill: dictation for Mac">
+<meta property="og:description" content="Free dictation for Mac. Runs on your Mac. Records meetings too.">
 <meta property="og:url" content="https://millwrightsoftware.com/quill/">
 <meta property="og:image" content="https://millwrightsoftware.com/quill/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Quill: hold a key, talk, and your words appear where you're typing">
-<meta name="twitter:description" content="Free, open-source dictation for Mac. Runs entirely on your Mac. Records meetings too.">
+<meta name="twitter:title" content="Quill: dictation for Mac">
+<meta name="twitter:description" content="Free dictation for Mac. Runs on your Mac. Records meetings too.">
 <meta name="twitter:image" content="https://millwrightsoftware.com/quill/og.png">
 <link rel="stylesheet" href="quill.css">
 </head>
@@ -29,8 +29,8 @@
   <div class="hero">
     <img class="icon" src="icon.png" alt="Quill app icon" width="112" height="112">
     <h1>Quill</h1>
-    <p class="line">Hold a key, talk, and your words appear where you're typing.</p>
-    <p class="sub">Free and local. Records meetings too.</p>
+    <p class="line">Hold a key and talk. It types.</p>
+    <p class="sub">Free. Runs on your Mac. Records meetings too.</p>
     <a class="btn" href="https://github.com/millwright-software/quill/releases/latest">Download for Mac</a>
     <p class="small">macOS 15+, Apple Silicon · MIT · <a href="https://github.com/millwright-software/quill">on GitHub</a></p>
     <!-- Coming soon: brew install --cask millwright-software/tap/quill -->
@@ -52,60 +52,53 @@
   </div>
 
   <section>
-    <div class="eyebrow">What it does</div>
-    <h2>Say it. It's typed.</h2>
-    <p class="lead">Quill lives in the menu bar and stays out of the way until you hold the key.</p>
+    <h2>What it does</h2>
+    <p class="lead">It sits in the menu bar until you hold the key.</p>
     <div class="three">
       <div>
         <h3>Dictation anywhere</h3>
-        <p>Hold Right Option, talk, let go. Your words are pasted into whatever you're typing in: mail, a terminal, a browser, a chat. You watch them stream past at your cursor while you speak.</p>
+        <p>Hold Right Option, talk, let go. The text goes wherever your cursor is: mail, a terminal, a browser, a chat. You see the words next to your cursor as you speak.</p>
       </div>
       <div>
         <h3>Never loses your words</h3>
-        <p>If something steals focus before the paste, Quill holds the words instead of pasting them into the wrong app. Choose <em>Paste Last Transcript</em> in the menu when you're ready.</p>
+        <p>If another window takes focus before the paste, Quill keeps the text instead of pasting it into the wrong app. Paste it from the menu.</p>
       </div>
       <div>
         <h3>Meetings, transcribed</h3>
-        <p>Records your mic and the Mac's audio, so Zoom and Meet calls work without picking the app. Whisper Large v3 Turbo turns it into a timestamped Me/Them transcript, saved to <code>~/Desktop/Quill Meetings</code>.</p>
+        <p>Records your mic and whatever the Mac is playing, so Zoom or Meet calls just work. Whisper Large v3 Turbo writes a timestamped transcript, Me and Them, into <code>~/Desktop/Quill Meetings</code>.</p>
       </div>
     </div>
   </section>
 
   <section>
-    <div class="eyebrow">Private by design</div>
-    <h2>Your voice stays on your Mac.</h2>
-    <p class="lead">There is nothing to sign up for and nothing to send anywhere.</p>
+    <h2>Privacy</h2>
+    <p class="lead">Everything runs on your Mac. No account.</p>
     <ul class="priv">
-      <li><b>On-device</b><span>Speech recognition runs locally on the Apple Silicon Neural Engine.</span></li>
-      <li><b>No account, no telemetry</b><span>No login, no analytics, no tracking.</span></li>
-      <li><b>No network after setup</b><span>The speech models download once. After that Quill doesn't need the internet.</span></li>
-      <li><b>Dictation audio is never saved</b><span>It's transcribed from memory and discarded. Only meeting recordings are written to disk, in a folder you can see.</span></li>
+      <li><b>On-device</b><span>Speech recognition runs on the Mac's Neural Engine.</span></li>
+      <li><b>No account, no telemetry</b><span>Nothing is sent anywhere.</span></li>
+      <li><b>No network after setup</b><span>The models download once. After that it works offline.</span></li>
+      <li><b>Dictation audio is never saved</b><span>It's transcribed in memory and thrown away. Only meeting recordings are saved, in a folder on your Desktop.</span></li>
     </ul>
   </section>
 
   <section>
-    <div class="eyebrow">How it compares</div>
-    <h2>A fair look.</h2>
-    <p class="lead">There are good dictation apps. Here is where Quill sits among them.</p>
+    <h2>Compared</h2>
     <div class="tablewrap">
       <table>
         <thead><tr><th></th><th class="q">Quill</th><th>MacWhisper</th><th>Wispr Flow</th></tr></thead>
         <tbody>
           <tr><td>Price</td><td class="q">Free, MIT-licensed</td><td>Free tier; paid Pro</td><td>Free tier; paid subscription</td></tr>
           <tr><td>Where speech is processed</td><td class="q">On your Mac</td><td>On your Mac</td><td>In the cloud</td></tr>
-          <tr><td>Words shown live at the cursor</td><td class="q">Yes</td><td>No</td><td>No</td></tr>
           <tr><td>Hold-to-talk, paste anywhere</td><td class="q">Yes</td><td>Yes</td><td>Yes</td></tr>
-          <tr><td>Meeting recording</td><td class="q">Yes, Me/Them transcript</td><td>Yes</td><td>No</td></tr>
           <tr><td>Source available</td><td class="q">Yes</td><td>No</td><td>No</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="note">Based on each product's public description as we understand it; features and pricing change. Check their sites for the current picture.</p>
+    <p class="note">From each app's own site, November 2026. Check theirs for current details.</p>
   </section>
 
   <section>
-    <div class="eyebrow">Get started</div>
-    <h2>Install in a minute.</h2>
+    <h2>Install</h2>
     <p class="lead">Requires macOS 15 or later on a Mac with Apple Silicon.</p>
     <ol class="steps">
       <li><h3>Download</h3><p>Get the notarized .zip from the <a href="https://github.com/millwright-software/quill/releases/latest">latest release</a>, unzip it, and drag Quill.app to Applications.</p></li>
@@ -121,8 +114,7 @@
   </section>
 
   <section>
-    <div class="eyebrow">Open source</div>
-    <h2>Credits and license.</h2>
+    <h2>Credits</h2>
     <p class="lead">Quill is released under the <a href="https://github.com/millwright-software/quill/blob/master/LICENSE">MIT license</a>. The source is on <a href="https://github.com/millwright-software/quill">GitHub</a>. Questions: <a href="mailto:support@millwrightsoftware.com">support@millwrightsoftware.com</a>.</p>
     <ul class="credits">
       <li>Dictation: <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2">NVIDIA Parakeet TDT 0.6B v2</a> (CC-BY-4.0), run with <a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a> (Apache-2.0).</li>
