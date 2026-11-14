@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>xpose24 — Private beta</title>
+<meta name="description" content="xpose24 private beta.">
+<style>
+  :root {
+    --bg: #101013;
+    --amber: #f59e0b;
+    --silver: #d7d9dd;
+    --dim: #5d616a;
+    --ink: #0a0a0c;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: radial-gradient(120% 90% at 50% 40%, #17171b 0%, var(--bg) 55%, #0a0a0d 100%);
+    color: var(--silver);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  /* 35mm sprocket strips framing the page */
+  .sprockets {
+    flex: none;
+    height: 34px;
+    background-color: var(--ink);
+    background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34"><rect x="10" y="11" width="14" height="12" rx="2.5" fill="%2318181d"/><rect x="10.5" y="11.5" width="13" height="11" rx="2" fill="none" stroke="%23000" stroke-opacity=".8"/></svg>');
+    background-repeat: repeat-x;
+    box-shadow: inset 0 -1px 0 rgba(200,155,75,.14);
+  }
+  .sprockets.bottom { box-shadow: inset 0 1px 0 rgba(200,155,75,.14); }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 48px 24px;
+  }
+
+  h1 {
+    margin: 0;
+    font-family: "Avenir Next", Avenir, Futura, "Century Gothic", sans-serif;
+    font-size: clamp(44px, 10vw, 64px);
+    font-weight: 600;
+    letter-spacing: .04em;
+    color: var(--silver);
+  }
+
+  .status {
+    margin: 26px 0 0;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .5em;
+    text-indent: .5em;
+    text-transform: uppercase;
+    color: var(--amber);
+    text-shadow: 0 0 14px rgba(245,158,11,.3);
+  }
+
+  /* ---- passphrase gate ---- */
+  #gate { margin-top: 40px; }
+  #gate p {
+    margin: 0 0 18px;
+    font-size: 15px;
+    color: var(--dim);
+  }
+  #gate form {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  #pass {
+    background: var(--ink);
+    border: 1px solid #2a2a30;
+    border-radius: 6px;
+    color: var(--silver);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 16px;
+    letter-spacing: .08em;
+    padding: 12px 14px;
+    width: min(260px, 70vw);
+    outline: none;
+  }
+  #pass:focus { border-color: rgba(245,158,11,.55); box-shadow: 0 0 0 3px rgba(245,158,11,.12); }
+  #gate button {
+    background: linear-gradient(180deg, #2a2a30, #1b1b20);
+    border: 1px solid #34343b;
+    border-radius: 6px;
+    color: var(--amber);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    padding: 12px 20px;
+    cursor: pointer;
+  }
+  #gate button:hover { border-color: rgba(245,158,11,.45); }
+  #gate button:disabled { opacity: .5; cursor: wait; }
+  #err {
+    margin-top: 16px;
+    min-height: 18px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: #e5484d;
+    visibility: hidden;
+  }
+  #err.show { visibility: visible; }
+
+  /* ---- unlocked content ---- */
+  #content { display: none; }
+  body.unlocked main { justify-content: flex-start; }
+  body.unlocked #gate { display: none; }
+  body.unlocked #content {
+    display: block;
+    text-align: left;
+    max-width: 560px;
+    width: 100%;
+    margin-top: 34px;
+    animation: develop 1.4s ease both;
+  }
+  @keyframes develop {
+    from { opacity: 0; filter: blur(6px) saturate(.4); }
+    to   { opacity: 1; filter: blur(0) saturate(1); }
+  }
+  #content h2 {
+    margin: 38px 0 12px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .3em;
+    text-transform: uppercase;
+    color: var(--amber);
+  }
+  #content p, #content li {
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--silver);
+  }
+  #content .lede { font-size: 18px; line-height: 1.6; }
+  #content .tagline { margin: 6px 0 0; font-size: 15px; color: var(--dim); letter-spacing: .02em; }
+  #content ul, #content ol { padding-left: 22px; margin: 10px 0; }
+  #content li { margin: 8px 0; }
+  #content a { color: var(--amber); }
+  #content strong { color: #fff; font-weight: 600; }
+  #content em { color: var(--amber); font-style: normal; }
+  #content .invite-slot { margin-top: 20px; }
+  #content .invite-pending {
+    display: inline-block;
+    border: 1px dashed #34343b;
+    border-radius: 6px;
+    padding: 12px 16px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    color: var(--dim);
+  }
+  #content .invite-btn {
+    display: inline-block;
+    background: linear-gradient(180deg, #f8b344, #e08c07);
+    border-radius: 8px;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: .03em;
+    text-decoration: none;
+    padding: 14px 26px;
+    box-shadow: 0 4px 18px rgba(245,158,11,.25);
+  }
+  /* Amber-edged panel for the one thing a tester must not misread: that the
+     film prices are not real money. Reads as a notice, not body copy. */
+  #content .callout {
+    margin: 12px 0;
+    padding: 14px 16px;
+    border-left: 2px solid var(--amber);
+    border-radius: 0 6px 6px 0;
+    background: rgba(245, 158, 11, .07);
+  }
+  #content .fineprint {
+    margin-top: 34px;
+    padding-top: 18px;
+    border-top: 1px solid #222228;
+    font-size: 13px;
+    color: var(--dim);
+  }
+
+  footer {
+    flex: none;
+    text-align: center;
+    padding: 18px 20px 22px;
+  }
+  footer p {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: .05em;
+    color: var(--dim);
+  }
+</style>
+</head>
+<body>
+<div class="sprockets" aria-hidden="true"></div>
+
+<main>
+  <h1>xpose24</h1>
+  <p class="status">Private beta</p>
+
+  <div id="gate">
+    <p>This roll is sealed. Enter the passphrase from your invite.</p>
+    <form id="gateform" autocomplete="off">
+      <input id="pass" type="password" inputmode="text" autocapitalize="none"
+             autocorrect="off" spellcheck="false" aria-label="Passphrase" autofocus>
+      <button id="unlock" type="submit">Unlock</button>
+    </form>
+    <p id="err" role="alert">Wrong passphrase — check your invite</p>
+  </div>
+
+  <div id="content"></div>
+</main>
+
+<div class="sprockets bottom" aria-hidden="true"></div>
+
+<footer>
+  <p>© 2026 Millwright Software</p>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  // AES-256-GCM payload; key derived from passphrase via PBKDF2-SHA256.
+  var ENC = {
+    salt: 'kV82YcGo/vcBuWWXBA0m2A==',
+    iv: 'MgYKpSGaXAYd5/E7',
+    iterations: 310000,
+    ct: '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'
+  };
+
+  var form = document.getElementById('gateform');
+  var input = document.getElementById('pass');
+  var button = document.getElementById('unlock');
+  var err = document.getElementById('err');
+  var SS_KEY = 'xpose24-beta-pass';
+
+  function b64ToBytes(b64) {
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  async function decrypt(passphrase) {
+    var enc = new TextEncoder();
+    var baseKey = await crypto.subtle.importKey(
+      'raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+    var key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: b64ToBytes(ENC.salt), iterations: ENC.iterations, hash: 'SHA-256' },
+      baseKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    var plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(ENC.iv) }, key, b64ToBytes(ENC.ct));
+    return new TextDecoder().decode(plain);
+  }
+
+  async function tryUnlock(passphrase, interactive) {
+    button.disabled = true;
+    err.classList.remove('show');
+    try {
+      var html = await decrypt(passphrase.trim());
+      try { sessionStorage.setItem(SS_KEY, passphrase.trim()); } catch (e) {}
+      document.getElementById('content').innerHTML = html;
+      document.body.classList.add('unlocked');
+    } catch (e) {
+      try { sessionStorage.removeItem(SS_KEY); } catch (e2) {}
+      if (interactive) {
+        err.classList.add('show');
+        input.select();
+      }
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (input.value) tryUnlock(input.value, true);
+  });
+
+  try {
+    var cached = sessionStorage.getItem(SS_KEY);
+    if (cached) tryUnlock(cached, false);
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
