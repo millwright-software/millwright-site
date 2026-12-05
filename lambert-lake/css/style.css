@@ -42,7 +42,7 @@ p:last-child { margin-bottom: 0; }
 :focus-visible { outline: 2px solid var(--wash-deep); outline-offset: 2px; }
 
 /* ---------- the scroll story ---------- */
-.scrolly { position: relative; z-index: 1; }
+.scrolly { position: relative; z-index: 1; overflow-x: clip; } /* clip, not hidden: the chapter titles' paper wash reaches past the screen edge and widened the page on a phone; clip keeps the sticky map working */
 .graphic { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 #story-map { position: absolute; inset: 0; background: var(--paper); opacity: 0; transition: opacity 1.2s ease; }
 #story-map.on { opacity: 1; }
@@ -91,7 +91,6 @@ p:last-child { margin-bottom: 0; }
 .steps { position: relative; z-index: 2; margin-top: -100vh; margin-top: -100svh; pointer-events: none; }
 .step { min-height: 100vh; display: flex; align-items: flex-end; justify-content: flex-start; padding: 0 5vw 9vh; }
 .step[data-pos="right"] { justify-content: flex-end; }
-.step[data-pos="bottom"] { justify-content: center; align-items: flex-end; }
 .step[data-pos="center"] { justify-content: center; align-items: center; }
 .step.tall { min-height: 135vh; }
 .step.short { min-height: 80vh; }
@@ -112,7 +111,6 @@ p:last-child { margin-bottom: 0; }
   opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease;
 }
 .step[data-pos="right"] .prose { margin-left: 0; margin-right: -44px; padding: 52px 44px 48px 56px; }
-.step[data-pos="bottom"] .prose { margin: 0; width: min(680px, 92vw); text-align: left; }
 .prose::before {
   content: ""; position: absolute; inset: -70px -130px -80px -110px; z-index: -1; pointer-events: none;
   background: rgba(243,236,218,.9);
@@ -127,8 +125,6 @@ p:last-child { margin-bottom: 0; }
 .prose.center { text-align: center; margin: 0 auto; width: min(820px, 92vw); padding: 40px 48px; }
 .prose.center::before { inset: -60px -160px; background: rgba(243,236,218,.86); }
 .prose.bare { opacity: 1; transform: none; }
-.prose h3 { font: italic 400 26px/1.2 var(--serif); margin: 0 0 14px; }
-.prose .aside { font-size: 15.5px; line-height: 1.5; color: var(--ink-2); margin-top: 14px; }
 
 /* pull-quotes */
 blockquote.pull { margin: 18px 0 14px; padding: 0; border: 0; }
@@ -139,12 +135,6 @@ blockquote.pull.small p { font-size: 21px; line-height: 1.42; }
 blockquote.pull cite { display: block; font-style: italic; font-size: 13.5px; color: var(--ink-2); margin-top: 8px; }
 
 /* sources as a marginal note that opens */
-details.src { margin-top: 12px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
-details.src summary { cursor: pointer; list-style: none; display: inline-block; font-style: italic; color: var(--ink-3); border-bottom: 1px dotted var(--ink-3); }
-details.src summary::-webkit-details-marker { display: none; }
-details.src summary:hover { color: var(--ink); }
-details.src[open] summary { color: var(--ink-2); }
-details.src p { margin: 6px 0 0; font-style: italic; }
 
 /* chapter titles */
 .chapter-title { font: italic 400 clamp(44px, 6.4vw, 96px)/1.02 var(--serif); margin: 0; letter-spacing: -.02em; color: var(--ink); }
@@ -166,10 +156,6 @@ details.src p { margin: 6px 0 0; font-style: italic; }
 .title .scroll-hint span { display: block; width: 1px; height: 46px; margin: 10px auto 0; background: linear-gradient(var(--ink-3), transparent); }
 
 /* small figures inside the prose */
-.children { columns: 2; column-gap: 28px; font-size: 16px; line-height: 1.5; margin: 14px 0 0; padding: 0; list-style: none; }
-.children li { break-inside: avoid; padding: 3px 0; border-bottom: 1px solid rgba(101,88,74,.25); }
-.children li b { font-weight: 400; }
-.children li span { color: var(--ink-2); }
 .patent { display: block; margin: 0 0 14px; }
 .patent.lidar img { max-height: 34vh; padding: 0; }
 .patent img { display: block; width: auto; max-width: 100%; max-height: 46vh; height: auto; margin: 0 auto; border: 1px solid var(--rule); background: #fff; padding: 5px; box-shadow: 0 14px 30px -20px rgba(40,25,5,.6); }
@@ -178,17 +164,6 @@ details.src p { margin: 6px 0 0; font-style: italic; }
 .sum .ac { text-align: right; font-variant-numeric: lining-nums tabular-nums; }
 .sum .total { border-top: 1px solid var(--ink); padding-top: 4px; }
 .sum .total.ac { font-weight: 700; }
-.hold { list-style: none; margin: 10px 0 0; padding: 0; }
-.hold li { display: grid; grid-template-columns: 74px 1fr; gap: 14px; padding: 8px 0; border-top: 1px solid rgba(101,88,74,.25); font-size: 16px; line-height: 1.5; }
-.hold li.now { background: linear-gradient(90deg, rgba(95,135,147,.16), transparent); margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
-.hold .y { font-variant-numeric: lining-nums tabular-nums; color: var(--ink-2); }
-.hold li.now .y { color: var(--ink); }
-.lineage { list-style: none; margin: 16px 0 0; padding: 0 0 0 18px; border-left: 1px solid var(--rule); }
-.lineage li { position: relative; padding: 7px 0 7px 10px; font-size: 17px; line-height: 1.45; }
-.lineage li::before { content: ""; position: absolute; left: -22px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--wash-deep); }
-.lineage li.more::before { background: none; border: 1px solid var(--wash-deep); }
-.lineage li span { color: var(--ink-2); }
-.lineage li b { font-weight: 400; }
 
 .register { list-style: none; counter-reset: gen; margin: 16px 0 0; padding: 0; font-size: 16px; line-height: 1.4; }
 .register li { counter-increment: gen; display: grid; grid-template-columns: 2.6em 1fr; gap: 0 10px; padding: 4px 0; border-bottom: 1px dotted var(--ink-3); align-items: baseline; }
@@ -217,8 +192,6 @@ details.src p { margin: 6px 0 0; font-style: italic; }
 .leaflet-popup-content { font: 14px/1.45 var(--serif); margin: 12px 16px; }
 .leaflet-popup-tip { background: var(--sheet); }
 .leaflet-popup-close-button { color: var(--ink-2) !important; }
-.cart { width: 24px; height: 24px; border-radius: 50%; background: var(--sheet); border: 2px solid var(--seal); box-shadow: 0 0 0 6px rgba(138,42,34,.18); }
-.cart::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--seal); }
 .pin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--seal); background: rgba(243,236,218,.9); }
 .pin.church { border-color: var(--wash-deep); }
 .pin.place { border-color: var(--ink); background: var(--sheet); width: 11px; height: 11px; }
@@ -281,7 +254,7 @@ details.src p { margin: 6px 0 0; font-style: italic; }
 .sources .fine-lead { color: var(--ink-2); font-size: 15px; margin: -4px 0 10px; }
 .sources h3 { font: italic 400 22px/1.2 var(--serif); margin: 34px 0 10px; }
 .sources ol, .sources ul { padding-left: 22px; margin: 0; }
-.sources li { font-size: 15.5px; line-height: 1.55; margin-bottom: 7px; }
+.sources li { font-size: 15.5px; line-height: 1.55; margin-bottom: 7px; overflow-wrap: anywhere; } /* long URLs wrap: unbroken, they widened the page on a phone */
 .sources li::marker { color: var(--ink-3); }
 .sources .fine { font-size: 14px; color: var(--ink-2); margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--rule); }
 
@@ -298,13 +271,13 @@ details.src p { margin: 6px 0 0; font-style: italic; }
   .step.longer { min-height: 230vh; }
   .step.long .prose, .step.longer .prose { position: relative; bottom: auto; }
   .prose { width: 92vw; margin: 0; padding: 18px 10px; font-size: 17px; opacity: 1; }
-  .prose::before { inset: -10px -20px; background: none; }
+  /* the words cross the lower edge of the map on their way up: a plain sheet of paper under them, so they stay readable over it */
+  .prose::before { inset: -12px -4vw; background: rgba(243,236,218,.88); -webkit-mask-image: none; mask-image: none; }
   .prose.center { padding: 16px 10px; text-align: left; }
   blockquote.pull p { font-size: 21px; }
   blockquote.pull.small p { font-size: 18px; }
   .chapter-title { font-size: 40px; }
-  .children { columns: 1; }
-  .step[data-pos="right"] .prose, .step[data-pos="bottom"] .prose { margin: 0; padding: 18px 10px; width: 92vw; }
+  .step[data-pos="right"] .prose { margin: 0; padding: 18px 10px; width: 92vw; }
   .illus.at-left { left: auto; right: 10px; top: 10px; }
   .datemark { left: 12px; top: 10px; }
   .datemark .y { font-size: 38px; }

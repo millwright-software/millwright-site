@@ -322,7 +322,7 @@
  {
   "gen": 11,
   "name": "Mary Elizabeth (Delyea) Richey",
-  "born": "29 Nov 1950, Ramsey County (tree)",
+  "born": "1950, Ramsey County (tree)",
   "died": "",
   "spouse": "Bruce G. Richey, m. 6 Sep 1975, Dakota County (tree)",
   "place": "Ramsey County",
@@ -350,18 +350,18 @@
  {
   "gen": 12,
   "name": "Eric Joseph Richey",
-  "born": "28 Dec 1981, Ramsey County (tree)",
+  "born": "1981, Ramsey County (tree)",
   "died": "",
   "spouse": "",
-  "place": "Vadnais Heights, about 0.84 miles from Lambert Island",
+  "place": "Vadnais Heights, about 0.8 miles from Lambert Island",
   "places": [
    {
-    "name": "3921 Woodview Ct, Vadnais Heights (about 0.84 mi from Lambert Island)",
+    "name": "3921 Woodview Ct, Vadnais Heights (about 0.8 mi from Lambert Island)",
     "lat": 45.0595622,
     "lon": -93.0891043
    }
   ],
-  "life": "Lives about 0.84 miles from the island his great-great-great-great-grandfather Abraham bought from the government on 25 March 1849.",
+  "life": "Lives about 0.8 miles from the island his great-great-great-great-grandfather Abraham bought from the government on 25 March 1849.",
   "life_basis": "sourced",
   "events": [],
   "sources": [

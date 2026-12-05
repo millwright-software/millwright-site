@@ -110,6 +110,7 @@ body { margin: 0; background: var(--wash); color: var(--ink); font-family: var(-
 .step.chair-open .chair .leg-b { animation: unfold 1.4s cubic-bezier(.4,1.4,.5,1) both; }
 @keyframes unfold { from { transform: rotate(-38deg); } to { transform: rotate(0); } }
 .grown { font-size: .72em; margin-top: 1.2em !important; }
+.grown.credits { font-size: .58em; margin-top: .8em !important; opacity: .8; }
 .grown a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .park-name { font-weight: 700; color: var(--meadow); }
 

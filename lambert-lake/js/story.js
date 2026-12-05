@@ -299,7 +299,7 @@ LL.story = function (D) {
     "lateral-west-1927": "laterals, 1927", "lambert-lake-pond-2005": "the pond, 2005", "meander-2021": "the meander, 2021", "lambert-creek-today": "Lambert Creek today" };
   const drains = ((D.drainage && D.drainage.features) || []).filter(f => f.geometry).map(f => {
     const pr = f.properties, approx = /approx/i.test(pr.confidence || ""), g = f.geometry;
-    const label = pr.short_label || DLABEL[pr.id] || (pr.id && /mock/.test(pr.traced_from || "") ? `${pr.label}, ${pr.year}` : "");
+    const label = pr.short_label || DLABEL[pr.id] || "";
     if (g.type === "Polygon" || g.type === "MultiPolygon") {
       const poly = L.geoJSON(f, { style: { color: RUST, weight: 2.5, fillColor: "#3f7d8e", fillOpacity: .45, interactive: false } });
       const lab = label ? tip(anchor(poly.getBounds().getCenter()), label, "ink drain", "right", [12, 0]) : null;
@@ -372,12 +372,12 @@ LL.story = function (D) {
     L.polyline([housePt, islandCenter], Object.assign({ color: HALO0, weight: 8, opacity: .8 }, { interactive: false, lineCap: "round" })),
     L.polyline([housePt, islandCenter], { color: "#8a2a22", weight: 3.5, opacity: 1, dashArray: "1 9", lineCap: "round", interactive: false }),
     tip(L.marker(housePt, { icon: L.divIcon({ className: "pin house", iconSize: [16, 16] }), interactive: false }), "3921 Woodview Ct", "ink seal", "left", [-10, 0]),
-    tip(anchor(lerp(housePt, islandCenter, 0.5)), `${homeMiles.toFixed(2)} miles`, "ink", "top", [0, -6])
+    tip(anchor(lerp(housePt, islandCenter, 0.5)), `about ${homeMiles.toFixed(1)} miles`, "ink", "top", [0, -6])
   ]);
   // Abraham's Park (the family's name for the county park at 2394 Edgerton St): its playground, on the 1849 farm
   const parkPt = L.latLng(45.01333, -93.07546);
   V.park = tip(L.marker(parkPt, { icon: L.divIcon({ className: "pin park", iconSize: [16, 16] }), interactive: false }), "Abraham's Park", "ink park", "right", [10, 0]);
-  { const e = $("home-dist"); if (e) e.textContent = `about ${homeMiles.toFixed(2)} miles`; }
+  { const e = $("home-dist"); if (e) e.textContent = `about ${homeMiles.toFixed(1)} miles`; }
 
   // 1759: the British batteries on the Lévis heights, firing across at Quebec
   V.siege = L.layerGroup([
@@ -420,7 +420,7 @@ LL.story = function (D) {
   V.routeDone = L.layerGroup(legs.flatMap(l => [l.glow, l.poly]));
   V.routeAlt = L.layerGroup(altLegs);
 
-  V.cart = L.marker(legs.length ? legs[0].path.latlngs[0] : islandCenter, { pane: "traveller", icon: L.divIcon({ className: "cart", iconSize: [24, 24] }), interactive: false, zIndexOffset: 1000 });
+  V.cart = L.marker(legs.length ? legs[0].path.latlngs[0] : islandCenter, { pane: "traveller", interactive: false, zIndexOffset: 1000 });
   // ---------- the vehicle: the cart marker becomes the way they travelled on this stretch ----------
   const PAPER = "#f3ecda";
   const ICON = {
@@ -485,7 +485,6 @@ LL.story = function (D) {
   // ---------- the itinerary (data/itinerary.json) ----------
   const IT = (D.itinerary && D.itinerary.entries) || [];
   const itById = {}; IT.forEach(e => itById[e.id] = e);
-  const isMockIt = !!(D.itinerary && D.itinerary.__source === "mock");
   const lastDate = s => { const parts = String(s || "").split("/"); return parseDate(parts[parts.length - 1]); };
   for (const e of IT) { e.t0 = lastDate(e.start_est); e.t1 = lastDate(e.end_est); if (e.t1 == null && e.t0 != null) e.t1 = e.t0 + ((+e.days_est) || 1) * DAY; if (e.t0 == null) e.t0 = e.t1; }
   const origin = IT.find(e => e.kind === "stay" && (e.mode === "home" || /lévis|levis/i.test(e.from || ""))) || IT[0];
@@ -571,14 +570,12 @@ LL.story = function (D) {
     if (phone()) return { paddingTopLeft: [16, 70], paddingBottomRight: [16, 16] };
     const w = Math.min(600, W() * 0.42);
     if (pos === "right") return { paddingTopLeft: [80, 150], paddingBottomRight: [w, 70] };
-    if (pos === "bottom") return { paddingTopLeft: [80, 150], paddingBottomRight: [80, Math.min(360, H() * 0.42)] };
     if (pos === "center") return { paddingTopLeft: [80, 150], paddingBottomRight: [80, 70] };
     return { paddingTopLeft: [w, 150], paddingBottomRight: [80, 70] };
   }
   function offsetFor(pos) { // pixels to shift a centre view so the subject sits in the open side
     if (phone()) return [0, -H() * 0.1];
     if (pos === "right") return [-W() * 0.17, 0];
-    if (pos === "bottom") return [0, -H() * 0.14];
     if (pos === "center") return [0, 0];
     return [W() * 0.17, 0];
   }
@@ -586,9 +583,6 @@ LL.story = function (D) {
   const VIEWS = {
     ring: () => ({ bounds: lakeBounds.pad(0.18), maxZoom: 16 }),
     ringWide: () => ({ bounds: lakeBounds.pad(0.5), maxZoom: 15.5 }),
-    continent: () => ({ bounds: L.latLngBounds([[40.5, -99], [49.5, -66]]) }),
-    atlantic: () => ({ bounds: L.latLngBounds([[41, -76], [53, 6]]) }),
-    huron: () => ({ bounds: L.latLngBounds([[43.8, -82], [47.6, -70]]) }),
     boulogne: () => ({ center: L.latLng(50.2, 1.0), zoom: phone() ? 6 : 6.8 }),
     levy: () => ({ center: L.latLng(46.78, -71.25), zoom: phone() ? 7.6 : 8.4 }),
     quebec: () => ({ center: L.latLng(46.72, -71.35), zoom: phone() ? 7 : 7.8 }),
@@ -599,7 +593,6 @@ LL.story = function (D) {
     island: () => ({ bounds: islandBounds.pad(0.35), maxZoom: 16.5 }),
     gervais: () => ({ bounds: B(farmBounds).extend(louisBounds).pad(0.6), maxZoom: 15.5 }),
     littleCanada: () => ({ bounds: B(farmBounds).extend(louisBounds).extend(churchPt).pad(0.3), maxZoom: 15 }),
-    both: () => ({ bounds: B(islandBounds).extend(farmBounds).extend(louisBounds).pad(0.15) }),
     frame: () => ({ bounds: lakeBounds.pad(0.45), maxZoom: 15 }),
     // northern Minnesota: the Minnesota pins only (David's 1893 marriage in Quebec stays off this frame)
     north: () => ({ bounds: boundsOf(PN.list.filter(x => x.p.lng < -89 && x.p.lng > -98), L.latLng(47.5, -93)).pad(0.15), maxZoom: 9 }),
@@ -645,8 +638,7 @@ LL.story = function (D) {
     };
   }
   let camFn = null, camKey = "", camLast = "";
-  // the journey's follow loop: a target set from scroll, the camera easing toward it every frame
-  let camCur = null, camTgt = null, camRAF = 0;
+  let camCur = null;
   LL.camLog = null; // set to [] to record [zoom, step, entry] per applied frame (tests)
   function applyView(c) {
     if (LL.camLog) LL.camLog.push([+c.zoom.toFixed(4), followStep, followEntry]);
@@ -659,32 +651,13 @@ LL.story = function (D) {
     map._moveEnd(true);
   }
   let followStep = -1, followEntry = "", curStep = 0, travellerOp = 1;
-  function follow(t) {
-    camTgt = t; camKey = ""; camLast = "";
-    if (!camCur) camCur = { center: map.getCenter(), zoom: map.getZoom() };
-    if (RM) { camCur = t; applyView(t); return; }
-    if (!camRAF) camRAF = requestAnimationFrame(followTick);
-  }
-  function followTick() {
-    camRAF = 0; if (!camTgt) return;
-    // zoom follows the target directly (it is already eased along the route, so it never turns back inside a
-    // stretch); only the centre is low-passed, which absorbs the shift when the words change sides
-    const kc = 0.14, kz = 1, a = camCur, b = camTgt;
-    const zoom = a.zoom + (b.zoom - a.zoom) * kz;
-    const center = L.latLng(a.center.lat + (b.center.lat - a.center.lat) * kc, a.center.lng + (b.center.lng - a.center.lng) * kc);
-    const done = Math.abs(b.zoom - zoom) < 0.003 && map.project(b.center, zoom).distanceTo(map.project(center, zoom)) < 0.6;
-    camCur = done ? b : { center, zoom };
-    applyView(camCur);
-    if (!done) camRAF = requestAnimationFrame(followTick);
-  }
   function direct(v) {
-    if (camRAF) { cancelAnimationFrame(camRAF); camRAF = 0; } camTgt = null; camKey = "";
+    camKey = "";
     const sig = v.center.lat.toFixed(7) + v.center.lng.toFixed(7) + v.zoom.toFixed(4);
     camCur = v; if (sig === camLast) return; camLast = sig;
     applyView(v);
   }
   function camera(key, frames, p) {
-    if (camRAF) { cancelAnimationFrame(camRAF); camRAF = 0; } camTgt = null;
     if (key !== camKey) { camKey = key; camFn = keyframePath(frames); }
     const c = camFn(RM ? 1 : p);
     camCur = c;
@@ -1116,7 +1089,6 @@ LL.story = function (D) {
   const at = (path, f) => { const pts = partial(path, Math.max(1e-6, Math.min(1, f))); return pts[pts.length - 1]; };
   // where the family is during a stay: where the last stretch ended, else the named place
   const stayAt = (e, prev) => prev ? at(legByNo[prev.leg].path, legFrac[prev.id][1]) : placeFor(e.to || e.from);
-  const mpp = (z, lat) => 156543.034 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z);
   const zCache = {};
   function entryZoom(e) {
     const k = e.id + "|" + W(); if (zCache[k] != null) return zCache[k];
@@ -1128,14 +1100,6 @@ LL.story = function (D) {
   const warp = (p, K) => { for (let k = 1; k < K.length; k++) if (p <= K[k][0]) return K[k - 1][1] + (K[k][1] - K[k - 1][1]) * (p - K[k - 1][0]) / (K[k][0] - K[k - 1][0]); return K[K.length - 1][1]; };
   let euK = null;
   const euKnots = () => euK || (euK = { fa: fracNear(euSea, L.latLng(49.0, -8.0)), fb: fracNear(euSea, L.latLng(51.82, -55.35)) });
-  // a flyTo-curve blend between two views, cached per key while its ends stay put
-  const flyCache = {};
-  function flyBetween(key, a, b, t) {
-    if (t <= 0) return a;
-    const c = flyCache[key], sig = b.center.lat + "," + b.center.lng + "," + b.zoom;
-    if (!c || c.sig !== sig || c.a.center.distanceTo(a.center) > 1) flyCache[key] = { sig, a, f: flyPath(a, b) };
-    return flyCache[key].f(t);
-  }
   function followTarget(i, p, log) {
     const it = itOf(i), sl = it && slice(it.ids, it.span), a = actOf(i);
     if (!sl) return a.view ? viewOf(i, a.view) : resolve("overview", posOf(i));
@@ -1173,7 +1137,6 @@ LL.story = function (D) {
   }
   const framesOf = i => {
     const a = actOf(i), start = i > 0 ? endView(i - 1) : endView(i), span = a.cam || [0, 0.6];
-    if (a.frames) return [{ at: 0, view: start }, ...a.frames.map(([t, k]) => ({ at: t, view: viewOf(i, k) }))];
     return [{ at: span[0], view: start }, { at: span[1], view: endView(i) }];
   };
 
@@ -1228,7 +1191,8 @@ LL.story = function (D) {
       preloadTimer = setTimeout(() => { preload(i); preload(i + 1); preload(i - 1); preload(i + 2); }, 120);
       const a = actOf(i);
       $("graphic").dataset.pos = posOf(i);
-      $("graphic").classList.toggle("on-imagery", asList(a.base).includes("imagery"));
+      // air photos are as dark as satellite imagery: the date and the labels get their paper backing there too
+      $("graphic").classList.toggle("on-imagery", asList(a.base).includes("imagery") || yearsOf(a).some(y => y.year >= 1935));
       const keepB = new Set([...asList(actOf(i - 1).base), ...asList(a.base), ...asList(actOf(i + 1).base)]);
       const keepY = new Set([...yearsOf(actOf(i - 1)), ...yearsOf(a), ...yearsOf(actOf(i + 1))].map(y => y.year));
       layers(keepB, asList(a.base), keepY, yearsOf(a));
@@ -1274,7 +1238,7 @@ LL.story = function (D) {
       if (step.dataset.beat) illus(step.dataset.beat, step.dataset.beat.includes("|") ? clamp01((p - 0.05) / 0.9) : smooth(p, 0.05, 0.6), posOf(i));
     }
   });
-  addEventListener("resize", () => { map.invalidateSize(); for (const k in viewCache) delete viewCache[k]; for (const k in zCache) delete zCache[k]; for (const k in flyCache) delete flyCache[k]; clearLayout(); camKey = ""; camLast = ""; });
+  addEventListener("resize", () => { map.invalidateSize(); for (const k in viewCache) delete viewCache[k]; for (const k in zCache) delete zCache[k]; clearLayout(); camKey = ""; camLast = ""; });
   // the sticky graphic can change height when the browser chrome comes and goes
   new ResizeObserver(() => { map.invalidateSize(); camLast = ""; }).observe(el);
   LL.storyMap = map;

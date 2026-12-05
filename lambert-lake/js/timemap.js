@@ -56,7 +56,7 @@ LL.timemap = function (D) {
     const lakeLabel = lakeGeo ? L.marker(L.latLng(L.geoJSON(lakeGeo).getBounds().getNorth(), L.geoJSON(lakeGeo).getBounds().getCenter().lng), { icon: L.divIcon({ className: "anchor", iconSize: [0, 0] }), interactive: false, keyboard: false })
       .bindTooltip("the lake, 1847–48", { permanent: true, direction: "top", offset: [0, -4], className: "lbl ink" }) : null;
     const lake = lakeGeo ? L.featureGroup([L.geoJSON(lakeGeo, { style: { color: "#f3ecda", weight: 9, opacity: .7, fill: false }, interactive: false }), L.geoJSON(lakeGeo, { style: { color: "#2f5a66", weight: 4, opacity: 1, fillColor: "#3f7d8e", fillOpacity: .16, lineJoin: "round" } })])
-      .bindPopup("<b>Lambert Lake as surveyed, 1847–48</b><br>About 533 acres of water around a 97-acre island, from the plat's meander lines.").addTo(map) : null;
+      .bindPopup("<b>Lambert Lake as surveyed, 1847–48</b><br>About 530 acres of water around a 97-acre island, from the plat's meander lines.").addTo(map) : null;
     if (lakeLabel) lakeLabel.addTo(map);
 
     // places
@@ -73,7 +73,7 @@ LL.timemap = function (D) {
 
     // toggles
     const T = { parcels: true, house: false, labels: true, county: true, lake: true };
-    if (lake) { const b = document.createElement("button"); b.dataset.t = "lake"; b.className = "on"; b.textContent = "the lake, 1855"; document.getElementById("toggles").prepend(b); }
+    if (lake) { const b = document.createElement("button"); b.dataset.t = "lake"; b.className = "on"; b.textContent = "the lake, 1847–48"; document.getElementById("toggles").prepend(b); }
     document.querySelectorAll("#toggles button").forEach(b => b.onclick = () => {
       const k = b.dataset.t; T[k] = !T[k]; b.classList.toggle("on", T[k]);
       if (k === "parcels") T[k] ? parcelLayer.addTo(map) : map.removeLayer(parcelLayer);
@@ -233,7 +233,9 @@ LL.timemap = function (D) {
       pos = Math.max(0.02, Math.min(0.98, pos)); renderCompare();
     };
   });
-  grip.addEventListener("pointerup", () => { grip.onpointermove = null; map.dragging.enable(); });
+  const gripUp = () => { grip.onpointermove = null; map.dragging.enable(); };
+  grip.addEventListener("pointerup", gripUp);
+  grip.addEventListener("pointercancel", gripUp);
   $("time-map").addEventListener("pointermove", e => {
     if (mode !== "lens") return;
     const r = $("time-map").getBoundingClientRect(); lensPt = L.point(e.clientX - r.left, e.clientY - r.top); renderCompare();

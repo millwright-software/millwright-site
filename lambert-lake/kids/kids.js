@@ -700,7 +700,7 @@ const PLAYGROUND = [45.01333, -93.07546]; // OSM playground, about 20 m south of
       const m = metaOf(picNow); if (!m) return;
       lbImg.src = srcOf(picNow); lbImg.alt = m.what_it_shows || m.title || "";
       const who = [m.artist, m.date].filter(Boolean).join(", ");
-      lbCap.innerHTML = `<b>${esc(m.title || "")}</b>${m.what_it_shows ? "<br>" + esc(m.what_it_shows) : ""}${who ? `<small>${esc(who)}</small>` : ""}`;
+      lbCap.innerHTML = `<b>${esc(m.title || "")}</b>${m.what_it_shows ? "<br>" + esc(m.what_it_shows) : ""}${who ? `<small>${esc(who)}</small>` : ""}${m.credit_line ? `<small>${esc(m.credit_line)}</small>` : ""}`;
       lastFocus = document.activeElement; lbOpen = true; lb.hidden = false;
       requestAnimationFrame(() => lb.classList.add("in"));
       $("lb-close").focus({ preventScroll: true });

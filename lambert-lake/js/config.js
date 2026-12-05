@@ -52,8 +52,7 @@ window.LL = window.LL || {};
   const RAMSEY = y => `https://maps.co.ramsey.mn.us/arcgis/rest/services/OrthoPhotos/Aerial${y}/${y >= 2018 ? "ImageServer/exportImage" : "MapServer/export"}`;
 
   LL.CONFIG = {
-    // data files: the real ones first, the mocks when a real one is missing
-    data: { primary: "data/", mock: "data/mock/" },
+    data: "data/",
     // the historical tile pyramids, Web Mercator XYZ, transparent outside the data
     tiles: year => `tiles/${year}/{z}/{x}/{y}.webp`,
     tileOptions: e => ({ minZoom: e.minZoom || 12, maxNativeZoom: e.maxNativeZoom, maxZoom: 19, bounds: e.bounds, noWrap: true, keepBuffer: 3, updateWhenZooming: false }),
@@ -131,18 +130,11 @@ window.LL = window.LL || {};
     return new LL.Export(v, Object.assign({ maxZoom: 19, attribution: "Ramsey County GIS" }, extra || {}));
   };
 
-  // fetch a data file, falling back to the mock of the same name
+  // fetch a data file; null when it is missing or unreadable
   LL.loadData = async function (name) {
-    const c = LL.CONFIG.data;
-    for (const dir of [c.primary, c.mock]) {
-      try {
-        const r = await fetch(dir + name, { cache: "no-cache" });
-        if (!r.ok) continue;
-        const j = await r.json();
-        j.__source = dir === c.mock ? "mock" : "data";
-        return j;
-      } catch (e) { /* try the next */ }
-    }
-    return null;
+    try {
+      const r = await fetch(LL.CONFIG.data + name, { cache: "no-cache" });
+      return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
   };
 })(window.LL);

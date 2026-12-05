@@ -1,20 +1,18 @@
 /* Load the data, then build the story map and the atlas. */
-// the journey's illustrations: img/journey/manifest.json (another agent), else the placeholder manifest
+// the period pictures: img/journey/manifest.json
 LL.loadIllustrations = async function () {
-  for (const url of ["img/journey/manifest.json", "data/mock/journey-illustrations.json"]) {
-    try { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) continue; const j = await r.json(); j.__source = url.includes("mock") ? "mock" : "data"; return j; } catch (e) { /* next */ }
-  }
-  return [];
+  try { const r = await fetch("img/journey/manifest.json", { cache: "no-cache" }); return r.ok ? await r.json() : []; } catch (e) { return []; }
 };
 function renderIllustrationCredits(list) {
   const ol = document.getElementById("illus-credits"); if (!ol) return;
-  const real = (list || []).filter(m => m && m.file && m.rights !== "mock");
+  const real = (list || []).filter(m => m && m.file);
   if (!real.length) { ol.innerHTML = "<li>The period illustrations are being gathered; their credits will appear here.</li>"; return; }
+  // rights is the picture review's working note (Commons templates, open questions), so it stays out of reader text
   ol.innerHTML = real.map(m => {
     const who = [m.title ? `<i>${m.title}</i>` : "", m.artist, m.date].filter(Boolean).join(", ");
-    if (m.set === "life" && m.caption) return `<li>${who}. ${m.caption} ${m.credit_line || ""}${m.rights ? ` (${m.rights})` : ""}${m.source_url ? ` <a href="${m.source_url}" target="_blank" rel="noopener">source</a>` : ""}</li>`;
+    const about = m.set === "life" && m.caption ? m.caption : `${m.what_it_shows || ""} ${m.how_close || ""}`;
     const link = m.source_url ? ` <a href="${m.source_url}" target="_blank" rel="noopener">source</a>` : "";
-    return `<li>${who}. ${m.what_it_shows || ""} ${m.how_close || ""} ${m.credit_line || ""}${m.rights ? ` (${m.rights})` : ""}${link}</li>`;
+    return `<li>${who}. ${about} ${m.credit_line || ""}${link}</li>`;
   }).join("");
 }
 (async function () {
@@ -30,9 +28,6 @@ function renderIllustrationCredits(list) {
   await LL.probeBasemaps();
   const D = { years: years || [], parcels, points, journey, places, lake, illus: Array.isArray(illus) ? illus : [], itinerary,
     eustache, generations: Array.isArray(generations) ? generations : [], descendants: Array.isArray(descendants) ? descendants : [], drainage };
-  const srcs = { years, parcels, points, journey, places, illus, itinerary, eustache, generations, descendants, drainage };
-  const mocks = Object.entries(srcs).filter(([, v]) => v && v.__source === "mock").map(([k]) => k);
-  if (mocks.length) console.info("Lambert Lake: using mock data for", mocks.join(", "));
   try { LL.story(D); } catch (e) { console.error("story map failed", e); }
   if (D.years.length >= 2) { try { LL.timemap(D); } catch (e) { console.error("time map failed", e); } }
   else document.getElementById("atlas").querySelector(".lead").textContent = "The year-by-year tiles have not been built yet; this map lights up when web/data/years.json and web/tiles/ exist.";
