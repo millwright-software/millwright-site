@@ -1,0 +1,122 @@
+{
+ "o_bought": [
+  "af_heart",
+  0.95,
+  "Twenty dollars is one Lego set. Yay!"
+ ],
+ "o_coin": [
+  "af_heart",
+  0.95,
+  "Put a coin in the jar. Everybody puts a little in."
+ ],
+ "o_school": [
+  "af_heart",
+  0.95,
+  "Your coin helps pay for the school. Ding! A light comes on."
+ ],
+ "o_leave": [
+  "af_heart",
+  0.95,
+  "They took all the money up the road."
+ ],
+ "cel_taxes": [
+  "af_heart",
+  0.95,
+  "That is what taxes are for."
+ ],
+ "o3_your_turn": [
+  "af_heart",
+  0.95,
+  "Now you. Put your coin in."
+ ],
+ "o3_taxes": [
+  "af_heart",
+  0.95,
+  "This jar has a grown-up name: taxes."
+ ],
+ "o3_share_2": [
+  "af_heart",
+  0.95,
+  "One stack, one coin. Two stacks, two coins."
+ ],
+ "o3_look": [
+  "af_heart",
+  0.95,
+  "Look in the jar."
+ ],
+ "o3_empty": [
+  "af_heart",
+  0.95,
+  "The jar is empty."
+ ],
+ "cel3_share": [
+  "af_heart",
+  0.95,
+  "In our story, this time everybody put in their share."
+ ],
+ "o5_buy": [
+  "af_heart",
+  0.95,
+  "You have twenty dollars. Buy a Lego set!"
+ ],
+ "o5_jar": [
+  "af_heart",
+  0.95,
+  "Everybody puts a little in the jar."
+ ],
+ "o5_fall": [
+  "af_heart",
+  0.95,
+  "The street fell down."
+ ],
+ "o5_call_molly": [
+  "af_heart",
+  0.95,
+  "Molly, go get it back!"
+ ],
+ "o5_call_walnut": [
+  "af_heart",
+  0.95,
+  "Go get it back!"
+ ],
+ "town5_go": [
+  "af_heart",
+  0.95,
+  "Go to the road sign!"
+ ],
+ "sign5_ready": [
+  "af_heart",
+  0.95,
+  "Ready?"
+ ],
+ "egg5": [
+  "af_heart",
+  0.95,
+  "A secret!"
+ ],
+ "w5_true": [
+  "af_heart",
+  0.95,
+  "True."
+ ],
+ "w5_trick": [
+  "af_heart",
+  0.95,
+  "A trick."
+ ],
+ "w5_fair": [
+  "af_heart",
+  0.95,
+  "Fair."
+ ],
+ "w5_notfair": [
+  "af_heart",
+  0.95,
+  "Not fair."
+ ],
+ "cel5_sentence": [
+  "af_heart",
+  0.95,
+  "When everybody puts a little in the jar, there's enough for everybody."
+ ]
+}

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: buildings</title>
+<!-- Buildings and stalls. Left: the game's current paper stalls (props.makeStall, as the hub builds them: Lego store,
+     Car store, House with stairs; the hub's school is inline in hub.js, so it has no stand-in). Right: the kit in
+     buildings.js: the Lego store stall, a house and the school with its bell tower.
+     URL: the stage's ?mood ?t ?split ?ui ?hud ?pr ?cam, plus ?focus=town|house|school|stall, ?select=house|school|stall
+     (show a building's tapped state) and ?lite=1 (the touch path). TAP a building to visit it: a gold rim, a hop, the
+     camera glides over; tap it again or the open ground to step back. Only invisible boxes round the buildings take taps.
+     CHEAP PATH (touch, or ?lite=1): walls subdivided at 42 cm instead of 26, 7 AO rays instead of 14, 2-segment
+     shingle scallops, no shingle ink, shingles cast no shadow, ground grid at 50 cm, no lantern point lights. The
+     HUD's numbers for both paths are written in the report at the bottom of buildings.js's header. -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { THREE, createStage } from './common.js';
+import { buildTown, LITE } from './buildings.js';
+import { makeStall, setArtMode, preloadArt, updateArt } from '../js/props.js';
+
+const Q = new URLSearchParams(location.search);
+const VIEWS = {
+  town: { target: [-.1, 2.2, -.2], distance: 24, yaw: 26, pitch: 16 },
+  house: { target: [-4.9, 2.2, .5], distance: 10.5, yaw: 34, pitch: 14 },
+  school: { target: [.4, 2.6, -2.8], distance: 12.5, yaw: 22, pitch: 15 },
+  stall: { target: [4.6, 1.4, 1.9], distance: 7.5, yaw: 14, pitch: 13 },
+};
+const view = VIEWS[Q.get('focus')] || VIEWS.town;
+const stage = createStage({ title: 'Buildings', compare: true, camera: { ...view, fov: 36, maxDist: 60 } });
+
+try { await document.fonts.load('700 60px Fredoka'); } catch (e) { /* the fallback font */ }
+const town = buildTown(stage, { lite: LITE });
+console.log('buildings', JSON.stringify(town.stats));
+window.__town = town.stats;
+stage.onFrame((dt, t) => town.update(dt, t));
+
+// ---- the haze at golden hour: a golden peach all the way round, not the cool grey-blue the stage uses away from the sun
+const setMood0 = stage.setMood, U = stage.uniforms;
+stage.setMood = name => { setMood0(name); if (stage.mood === 'golden') { U.uFogCool.value.set(0xe6cdb4).convertSRGBToLinear(); } };
+stage.setMood(stage.mood);
+
+// ---- taps: tap a building to visit it (gold rim, a hop, the camera glides over); tap it again or the open ground to step back.
+// Only the buildings' generous invisible boxes take the tap, so the lamp, the trees and the bench never block a door.
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), dom = stage.renderer.domElement, D2R = Math.PI / 180;
+let down = null, chosen = null, glide = null;
+dom.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+dom.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || performance.now() - down.t > 600) return (down = null);
+  down = null; const r = dom.getBoundingClientRect(); let x0 = r.left, w = r.width;
+  if (stage.split) { if (e.clientX < r.left + r.width / 2) return; x0 += r.width / 2; w /= 2; }
+  ndc.set((e.clientX - x0) / w * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, stage.camera);
+  const name = town.pick(ray), next = name && name !== chosen ? name : null;
+  chosen = next; town.select(next); flyTo(VIEWS[next || 'town']);
+});
+const o = stage.orbit;
+function flyTo(v) { glide = { t: 0, a: { target: o.target.toArray(), distance: o.distance, yaw: o.yaw / D2R, pitch: o.pitch / D2R }, b: v }; }
+stage.onFrame(dt => { if (!glide) return; glide.t = Math.min(1, glide.t + dt / .9); const k = glide.t * glide.t * (3 - 2 * glide.t), A = glide.a, B = glide.b;
+  let dy = B.yaw - A.yaw; dy -= Math.round(dy / 360) * 360;
+  o.set({ target: A.target.map((x, i) => x + (B.target[i] - x) * k), distance: A.distance + (B.distance - A.distance) * k, yaw: A.yaw + dy * k, pitch: A.pitch + (B.pitch - A.pitch) * k });
+  if (glide.t >= 1) glide = null; });
+if (Q.get('select')) { chosen = Q.get('select'); town.select(chosen); }
+
+// ---- left: the current game. Its paper stalls, lit the way env.js lights the paper look.
+const L = stage.left.scene;
+L.background = new THREE.Color(0xcfe3ee); L.fog = new THREE.Fog(0xe8eedf, 30, 110);
+L.add(new THREE.HemisphereLight(0xfff4e2, 0x8aa868, 1.25));
+const sun = new THREE.DirectionalLight(0xfff0d6, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const sd = new THREE.Vector3(-.4, .86, .46).normalize(); sun.position.copy(sd).multiplyScalar(30); sun.target.position.set(0, 0, 0);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 70 }); sun.shadow.bias = -.0003; sun.shadow.normalBias = .03;
+L.add(sun, sun.target);
+const lg = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xe9d09c })); lg.receiveShadow = true; L.add(lg);
+setArtMode('paper');
+try { await preloadArt(stage.renderer); } catch (e) { console.warn('preloadArt failed', e); }
+for (const [kind, x, z, ry] of [['house', -4.9, .5, .3], ['lego', 4.6, 1.9, -.36], ['cars', .4, -2.8, .03]]) {
+  const s = makeStall(kind); s.userData.reveal?.(6); s.position.set(x, 0, z); s.rotation.y = ry;
+  s.traverse(o => { if (o.isMesh && !o.userData.ink) { o.castShadow = true; o.receiveShadow = true; } }); L.add(s);
+}
+let leftShadow = 4;   // the left sun's shadow map is drawn a few times at start, then left alone (as the right's)
+stage.left.render = (r, cam) => {
+  updateArt(cam);
+  const keep = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = leftShadow-- > 0; r.render(L, cam); r.shadowMap.needsUpdate = keep;
+};
+stage.start();
+</script>
+</body></html>

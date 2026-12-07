@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: water</title>
+<!-- The town fountain, its rill and the river round the plaza. Left: the hub's fountain as the game draws it today. Right: the
+     storybook water. ?mood= ?t= ?split=0 ?hud ?cam=yaw,pitch,dist (the stage's), plus ?cheap=1 (the touch path on a laptop),
+     ?cheap=0, ?tgt=x,y,z (aim point). -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { createStage } from './common.js';
+import { buildNew, buildOld, CHEAP } from './water.js';
+// Low and close: about 20 deg, aimed between the fountain and the river so the water fills the lower half.
+const stage = createStage({ title: 'Water' + (CHEAP ? ' (cheap path)' : ''), compare: true,
+  camera: { target: [.75, .85, 1.45], distance: 9.1, yaw: 28, pitch: 20, minDist: 2.5, maxDist: 30 } });
+const nw = await buildNew(stage), old = buildOld(stage.left.scene); window.__water = nw; window.__stage = stage;
+const tgt = new URLSearchParams(location.search).get('tgt'); if (tgt) stage.orbit.set({ target: tgt.split(',').map(Number) });
+stage.onFrame((dt, t) => { nw.update(dt, t); old.update(dt, t); });
+stage.fitShadow(nw.focus);
+stage.start();
+</script>
+</body></html>

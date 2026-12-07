@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: the gerbil</title>
+<!-- The gerbil, current game (left) and storybook (right): three of her, idle, walking a loop, standing up.
+     The stage's own URL keys work (?mood= ?t= ?split=0 ?ui=0 ?hud ?pr= ?cam=yaw,pitch,dist), plus:
+     ?pose=idle|walk|stand   one gerbil, framed close        ?cheap=1   the touch path on a laptop (?cheap=0 forces full) -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { createStage, isTouch } from './common.js';
+import { buildGerbilScene, VIEW } from './gerbil.js';
+const Q = new URLSearchParams(location.search);
+const cheap = Q.has('cheap') ? Q.get('cheap') !== '0' : isTouch;
+const pose = Q.get('pose');
+const close = { idle: [-.6, .1, -.32], stand: [.34, .14, -.52], walk: [0, .1, .05] }[pose];
+const stage = createStage({ title: 'The gerbil' + (cheap ? ' (touch path)' : ''), compare: true,
+  camera: close ? { target: close, distance: .78, yaw: 22, pitch: 12, minDist: .3, maxDist: 6, fov: 34 }
+                : VIEW });
+await buildGerbilScene(stage, { cheap });
+stage.start();
+</script>
+</body></html>
