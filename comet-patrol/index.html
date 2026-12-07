@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Comet Patrol</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070a1c; overflow: hidden; }
+  canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; }
+  #hud { touch-action: none; cursor: none; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+<script>
+'use strict';
+// Comet Patrol: fly a little fighter low over giant starships and down their channels.
+// For a small pilot: no game over, shields recharge, shots home in.
+// One file, raw WebGL, no dependencies. #demo plays itself; #demo-sim=N jumps N seconds in.
+
+const glc = document.getElementById('gl');
+const hudc = document.getElementById('hud');
+const gl = glc.getContext('webgl', { antialias: true, alpha: false });
+const g = hudc.getContext('2d');
+const FONT = "ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', 'Helvetica Neue', sans-serif";
+const TAU = Math.PI * 2;
+const DEMO = location.hash.indexOf('#demo') === 0;
+window.addEventListener('error', e => { document.title = 'ERROR ' + e.message; });
+
+let W = 0, H = 0;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  for (const c of [glc, hudc]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (gl) gl.viewport(0, 0, glc.width, glc.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function rng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- sound (all synthesized) ----------
+let ac = null, master = null, muted = false;
+function audioOn() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+  } catch (e) { ac = null; }
+}
+function tone(type, f0, f1, dur, vol, delay) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + (delay || 0);
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  v.gain.setValueAtTime(vol, t);
+  v.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(v); v.connect(master);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, freq) {
+  if (!ac || muted) return;
+  const n = Math.floor(ac.sampleRate * dur);
+  const buf = ac.createBuffer(1, n, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = ac.createBufferSource(); s.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
+  const v = ac.createGain(); v.gain.value = vol;
+  s.connect(f); f.connect(v); v.connect(master); s.start();
+}
+const sfx = {
+  pew() { tone('square', 980, 240, 0.13, 0.09); },
+  pop() { noise(0.35, 0.5, 1400); tone('sine', 520, 90, 0.25, 0.25); },
+  boom() { noise(1.6, 0.9, 600); tone('sine', 160, 30, 1.3, 0.5); },
+  ding() { tone('triangle', 1320, 1760, 0.12, 0.14); },
+  bonk() { tone('sine', 140, 50, 0.35, 0.6); noise(0.2, 0.3, 400); },
+  fanfare() { [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.28, 0.25, i * 0.13)); },
+  alarm() { [0, 0.3, 0.6].forEach(d => tone('sawtooth', 220, 330, 0.25, 0.1, d)); },
+  refill() { tone('sine', 300, 900, 0.6, 0.2); }
+};
+
+// ---------- WebGL ----------
+const VS = `
+attribute vec3 aPos; attribute vec3 aNor; attribute vec4 aCol;
+uniform mat4 uVP; uniform vec3 uOff;
+varying vec4 vCol; varying float vL; varying float vD;
+void main() {
+  gl_Position = uVP * vec4(aPos + uOff, 1.0);
+  float d = dot(aNor, normalize(vec3(0.45, 0.8, 0.4)));
+  vL = 0.42 + 0.58 * max(d, 0.0) + 0.12 * max(-aNor.y, 0.0);
+  vCol = aCol; vD = gl_Position.w;
+}`;
+const FS = `
+precision mediump float;
+varying vec4 vCol; varying float vL; varying float vD;
+uniform vec3 uFog;
+void main() {
+  vec3 c = vCol.rgb * mix(vL, 1.0, min(vCol.a, 1.0));
+  float f = smoothstep(650.0, 1900.0, vD) * (vCol.a > 1.5 ? 0.0 : 1.0);
+  gl_FragColor = vec4(mix(c, uFog, f), 1.0);
+}`;
+let prog, loc = {};
+function initGL() {
+  if (!gl) return;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  for (const n of ['aPos', 'aNor', 'aCol']) loc[n] = gl.getAttribLocation(prog, n);
+  for (const n of ['uVP', 'uOff', 'uFog']) loc[n] = gl.getUniformLocation(prog, n);
+  gl.enable(gl.DEPTH_TEST);
+  gl.enableVertexAttribArray(loc.aPos); gl.enableVertexAttribArray(loc.aNor); gl.enableVertexAttribArray(loc.aCol);
+}
+initGL();
+const STRIDE = 40;
+function bindBuf(buf) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, STRIDE, 0);
+  gl.vertexAttribPointer(loc.aNor, 3, gl.FLOAT, false, STRIDE, 12);
+  gl.vertexAttribPointer(loc.aCol, 4, gl.FLOAT, false, STRIDE, 24);
+}
+
+// a growable list of triangles (pos3, normal3, color3 + glow), with boxes, lathes, spheres and prisms
+const QUAD = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+class Mesh {
+  constructor(floats) { this.a = new Float32Array(floats || 40000); this.n = 0; this.O = null; this.A = null; }
+  reset() { this.n = 0; this.O = null; this.A = null; }
+  // everything drawn after at() is placed at x,y,z and turned (by yaw, or by three axis vectors)
+  at(x, y, z, yaw, A) {
+    this.O = [x, y, z];
+    if (A) this.A = A;
+    else { const c = Math.cos(yaw || 0), s = Math.sin(yaw || 0); this.A = [[c, 0, -s], [0, 1, 0], [s, 0, c]]; }
+  }
+  home() { this.O = null; this.A = null; }
+  vert(x, y, z, nx, ny, nz, col, em) {
+    if (this.n + 10 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
+    const a = this.a, o = this.n, A = this.A;
+    if (A) {
+      const O = this.O;
+      a[o] = O[0] + A[0][0] * x + A[1][0] * y + A[2][0] * z; a[o + 1] = O[1] + A[0][1] * x + A[1][1] * y + A[2][1] * z; a[o + 2] = O[2] + A[0][2] * x + A[1][2] * y + A[2][2] * z;
+      a[o + 3] = A[0][0] * nx + A[1][0] * ny + A[2][0] * nz; a[o + 4] = A[0][1] * nx + A[1][1] * ny + A[2][1] * nz; a[o + 5] = A[0][2] * nx + A[1][2] * ny + A[2][2] * nz;
+    } else { a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = nx; a[o + 4] = ny; a[o + 5] = nz; }
+    a[o + 6] = col[0]; a[o + 7] = col[1]; a[o + 8] = col[2]; a[o + 9] = em || 0;
+    this.n += 10;
+  }
+  // center c, three half-extent axis vectors, color, glow (0 lit, 1 glows, 2 glows through fog)
+  boxAxes(cx, cy, cz, A, col, em) {
+    for (let i = 0; i < 3; i++) {
+      const N = A[i], U = A[(i + 1) % 3], V = A[(i + 2) % 3];
+      const nl = Math.hypot(N[0], N[1], N[2]) || 1;
+      for (let s = -1; s <= 1; s += 2) {
+        const nx = N[0] / nl * s, ny = N[1] / nl * s, nz = N[2] / nl * s;
+        const fx = cx + N[0] * s, fy = cy + N[1] * s, fz = cz + N[2] * s;
+        for (let k = 0; k < 6; k++) {
+          const u = QUAD[k][0], v = QUAD[k][1];
+          this.vert(fx + U[0] * u + V[0] * v, fy + U[1] * u + V[1] * v, fz + U[2] * u + V[2] * v, nx, ny, nz, col, em);
+        }
+      }
+    }
+  }
+  box(x0, x1, y0, y1, z0, z1, col, em) {
+    this.boxAxes((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2,
+      [[Math.abs(x1 - x0) / 2, 0, 0], [0, Math.abs(y1 - y0) / 2, 0], [0, 0, Math.abs(z1 - z0) / 2]], col, em);
+  }
+  cube(x, y, z, hx, hy, hz, col, em) { this.boxAxes(x, y, z, [[hx, 0, 0], [0, hy, 0], [0, 0, hz]], col, em); }
+  // a profile [[t, radius, color?, glow?], ...] swept around an axis: cylinders, cones, pipes, rings.
+  // a profile entry's color and glow apply to the band that starts at it.
+  lathe(axis, cx, cy, cz, prof, segs, col, em, opt) {
+    opt = opt || {};
+    const sx = opt.sx || 1, sy = opt.sy || 1, rot = opt.rot || 0, flat = !!opt.flat, ns = opt.ns || 1;
+    const put = (a, an, t, r, nr, na, c, e) => {
+      const ca = Math.cos(a), sa = Math.sin(a), cn = Math.cos(an), sn = Math.sin(an);
+      if (axis === 'y') this.vert(cx + r * ca * sx, cy + t, cz + r * sa * sy, nr * cn, na, nr * sn, c, e);
+      else if (axis === 'z') this.vert(cx + r * ca * sx, cy + r * sa * sy, cz + t, nr * cn, nr * sn, na, c, e);
+      else this.vert(cx + t, cy + r * ca * sx, cz + r * sa * sy, na, nr * cn, nr * sn, c, e);
+    };
+    for (let j = 0; j < prof.length - 1; j++) {
+      const p0 = prof[j], p1 = prof[j + 1], dt = p1[0] - p0[0], dr = (p1[1] - p0[1]) * ns;
+      const len = Math.hypot(dt, dr) || 1, nr = dt / len, na = -dr / len;
+      const c = p0[2] || col, e = p0[3] !== undefined ? p0[3] : (em || 0);
+      for (let i = 0; i < segs; i++) {
+        const a0 = rot + i / segs * TAU, a1 = rot + (i + 1) / segs * TAU, am = (a0 + a1) / 2;
+        const n0 = flat ? am : a0, n1 = flat ? am : a1;
+        if (p0[1] > 0) { put(a0, n0, p0[0], p0[1], nr, na, c, e); put(a1, n1, p0[0], p0[1], nr, na, c, e); put(a1, n1, p1[0], p1[1], nr, na, c, e); }
+        if (p1[1] > 0) { put(a0, n0, p0[0], p0[1], nr, na, c, e); put(a1, n1, p1[0], p1[1], nr, na, c, e); put(a0, n0, p1[0], p1[1], nr, na, c, e); }
+      }
+    }
+  }
+  // a ball (or its top half), optionally striped by ring
+  sphere(cx, cy, cz, rx, ry, rz, segs, rings, col, em, half, bands) {
+    const pmax = half ? Math.PI / 2 : Math.PI;
+    const P = (i, j) => {
+      const ph = j / rings * pmax, th = i / segs * TAU;
+      const ux = Math.sin(ph) * Math.cos(th), uy = Math.cos(ph), uz = Math.sin(ph) * Math.sin(th);
+      const nx = ux / rx, ny = uy / ry, nz = uz / rz, l = Math.hypot(nx, ny, nz) || 1;
+      return [cx + ux * rx, cy + uy * ry, cz + uz * rz, nx / l, ny / l, nz / l];
+    };
+    for (let j = 0; j < rings; j++) {
+      const c = bands ? bands[j % bands.length] : col;
+      for (let i = 0; i < segs; i++) {
+        const a = P(i, j), b = P(i + 1, j), d = P(i + 1, j + 1), f = P(i, j + 1);
+        const tri = (u, v, w) => { for (const q of [u, v, w]) this.vert(q[0], q[1], q[2], q[3], q[4], q[5], c, em); };
+        if (j > 0) tri(a, b, d);
+        if (half || j < rings - 1) tri(a, d, f);
+      }
+    }
+  }
+  // a flat outline pushed out into a slab: 'xz' points are [x, z] and it is pushed along y;
+  // 'xy' points are [x, y], pushed along z; 'zy' points are [z, y], pushed along x
+  prism(plane, pts, a0, a1, col, em) {
+    let mu = 0, mv = 0; const n = pts.length;
+    for (const q of pts) { mu += q[0] / n; mv += q[1] / n; }
+    const mk = (u, v, w, nu, nv, nw) => {
+      if (plane === 'xz') this.vert(u, w, v, nu, nw, nv, col, em);
+      else if (plane === 'xy') this.vert(u, v, w, nu, nv, nw, col, em);
+      else this.vert(w, v, u, nw, nv, nu, col, em);
+    };
+    for (let i = 0; i < n; i++) {
+      const q = pts[i], r = pts[(i + 1) % n];
+      mk(mu, mv, a1, 0, 0, 1); mk(q[0], q[1], a1, 0, 0, 1); mk(r[0], r[1], a1, 0, 0, 1);
+      mk(mu, mv, a0, 0, 0, -1); mk(q[0], q[1], a0, 0, 0, -1); mk(r[0], r[1], a0, 0, 0, -1);
+      let nu = r[1] - q[1], nv = -(r[0] - q[0]); const l = Math.hypot(nu, nv) || 1; nu /= l; nv /= l;
+      if (nu * ((q[0] + r[0]) / 2 - mu) + nv * ((q[1] + r[1]) / 2 - mv) < 0) { nu = -nu; nv = -nv; }
+      mk(q[0], q[1], a0, nu, nv, 0); mk(r[0], r[1], a0, nu, nv, 0); mk(r[0], r[1], a1, nu, nv, 0);
+      mk(q[0], q[1], a0, nu, nv, 0); mk(r[0], r[1], a1, nu, nv, 0); mk(q[0], q[1], a1, nu, nv, 0);
+    }
+  }
+}
+
+// ---------- matrices ----------
+function persp(fovy, aspect, n, f) {
+  const t = 1 / Math.tan(fovy / 2);
+  return [t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0];
+}
+function lookAt(e, c, u) {
+  let zx = e[0] - c[0], zy = e[1] - c[1], zz = e[2] - c[2];
+  let l = Math.hypot(zx, zy, zz) || 1; zx /= l; zy /= l; zz /= l;
+  let xx = u[1] * zz - u[2] * zy, xy = u[2] * zx - u[0] * zz, xz = u[0] * zy - u[1] * zx;
+  l = Math.hypot(xx, xy, xz) || 1; xx /= l; xy /= l; xz /= l;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return [xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+    -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1];
+}
+function mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+    o[c * 4 + r] = s;
+  }
+  return o;
+}
+
+// ---------- the world ----------
+const L = 300;            // chunk length
+const HULL = 320;         // half width of a starship
+const TW = 120, TD = 75;  // channel width and depth
+const CORE_WALL = 190;    // how far into the last chunk the channel runs
+const XR = 125;           // how far the pilot can slide sideways
+const PALETTES = [
+  [0.56, 0.62, 0.72], [0.70, 0.52, 0.44], [0.46, 0.64, 0.58], [0.66, 0.62, 0.46], [0.60, 0.52, 0.72]
+];
+
+let plan = [], shipCount = 0;
+function planAt(k) {
+  k = Math.max(0, k);
+  while (plan.length <= k) {
+    const n = ++shipCount;
+    const add = (type, count) => { for (let i = 0; i < count; i++) plan.push({ type, ship: n, i, count }); };
+    add('gap', n === 1 ? 2 : 3);
+    add('surface', 5);
+    add('trench', 7 + 2 * Math.min(n, 3));
+    add('core', 1);
+  }
+  return plan[k];
+}
+function trenchAt(z) {
+  const k = Math.floor(-z / L), p = planAt(k);
+  if (p.type === 'trench') return true;
+  return p.type === 'core' && (-z - k * L) < CORE_WALL;
+}
+function floorAt(x, z) {
+  const p = planAt(Math.floor(-z / L));
+  if (p.type === 'gap' || Math.abs(x) > HULL) return -1e9;
+  return trenchAt(z) && Math.abs(x) < TW / 2 ? -TD : 0;
+}
+
+let chunks = new Map();
+let ents = [], bolts = [], parts = [];
+let obstacles = [];
+
+function shade(c, k) { return [c[0] * k, c[1] * k, c[2] * k]; }
+
+function buildChunk(k) {
+  const info = planAt(k), R = rng(k * 7919 + 13), m = new Mesh(info.type === 'gap' ? 4000 : 400000);
+  const zAbs = -k * L;                       // chunk's near edge in world z; local z runs 0 .. -L
+  const base = PALETTES[(info.ship - 1) % PALETTES.length];
+  const dark = shade(base, 0.6);
+  const rr = (a, b) => a + R() * (b - a);
+  const addEnt = e => { e.k = k; e.t = R() * 6; ents.push(e); };
+  const starLine = (x0, y0, x1, y1, n, z0, z1) => {
+    for (let i = 0; i < n; i++) { const f = n > 1 ? i / (n - 1) : 0; addEnt({ type: 'star', x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f, z: zAbs + z0 + (z1 - z0) * f, r: 9 }); }
+  };
+  const cyl = (x, y0, y1, z, r, col, segs, em) => m.lathe('y', x, 0, z, [[y0, 0], [y0, r], [y1, r], [y1, 0]], segs || 12, col, em);
+  // a pipe running along the ship, with a collar every so often
+  const pipeZ = (x, y, zNear, zFar, r, col) => {
+    const prof = [];
+    for (let t = zFar; t < zNear - 1; t += 50) {
+      const e = Math.min(t + 50, zNear);
+      prof.push([t, r * 1.5], [Math.min(t + 5, e), r * 1.5], [Math.min(t + 5, e), r], [e, r]);
+    }
+    m.lathe('z', x, y, 0, prof, 10, col);
+  };
+  const greebleTop = (xa, xb, n) => {
+    for (let i = 0; i < n; i++) {
+      const w = rr(12, 55), d = rr(15, 70), h = rr(0.6, 4.5), x = rr(xa + w / 2, xb - w / 2), z = -rr(d / 2, L - d / 2);
+      m.box(x - w / 2, x + w / 2, 0, h, z + d / 2, z - d / 2, shade(base, rr(0.72, 1.12)));
+    }
+  };
+  // low round things on the hull: tanks, domes, masts and pipes (all too low or too far out to bump)
+  const hullBits = (xa, xb, n) => {
+    for (let i = 0; i < n; i++) {
+      const x = rr(xa + 14, xb - 14), z = -rr(20, L - 20), kind = R();
+      if (kind < 0.35) {
+        const r = rr(5, 11), h = rr(2, 5), c = shade(base, rr(0.75, 1.05));
+        cyl(x, 0, h, z, r, c, 16);
+        m.sphere(x, h, z, r * 0.9, r * 0.35, r * 0.9, 16, 5, shade(c, 1.12), 0, true);
+      } else if (kind < 0.55) {
+        m.sphere(x, 0, z, rr(5, 9), rr(3, 5), rr(5, 9), 16, 6, shade(base, rr(0.95, 1.2)), 0, true);
+      } else if (kind < 0.8 && Math.abs(x) > 140) {
+        const h = rr(18, 42);
+        m.lathe('y', x, 0, z, [[0, 2.4], [2, 1.5], [h, 0.3]], 8, dark);
+        m.sphere(x, h + 1, z, 1.4, 1.4, 1.4, 8, 5, [1, 0.3, 0.25], 1);
+      } else {
+        const len = rr(40, 140), z0 = Math.min(-2, z + len / 2), z1 = Math.max(-L + 2, z - len / 2);
+        pipeZ(x, 1.6, z0, z1, rr(1.4, 2.4), shade(base, rr(0.6, 0.85)));
+      }
+    }
+  };
+  const superstructure = side => {
+    const n = 1 + (R() < 0.6 ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const w = rr(40, 90), d = rr(50, 120), h = rr(35, 150), x = side * rr(190, HULL - w / 2), z = -rr(d / 2, L - d / 2);
+      const c = shade(base, rr(0.8, 1.0)), rh = rr(8, 22);
+      m.box(x - w / 2, x + w / 2, 0, h, z + d / 2, z - d / 2, c);
+      // a sloped roof, a round turret on it, and a mast
+      m.lathe('y', x, 0, z, [[h, 1], [h + rh, 0.55], [h + rh, 0]], 4, shade(base, 0.72), 0, { sx: w / 2 * Math.SQRT2, sy: d / 2 * Math.SQRT2, rot: Math.PI / 4, flat: true, ns: (w + d) / 3 });
+      const tr = Math.min(w, d) * 0.18, th = rr(8, 26);
+      cyl(x, h + rh, h + rh + th, z, tr, shade(base, 0.85), 16);
+      m.sphere(x, h + rh + th, z, tr, tr * 0.6, tr, 16, 5, shade(base, 1.05), 0, true);
+      m.lathe('y', x, 0, z, [[h + rh + th, 1.2], [h + rh + th + rr(15, 40), 0.2]], 6, dark);
+      for (let j = 0; j < 3; j++) m.box(x - side * (w / 2 + 0.6), x - side * (w / 2 - 0.5), h * (0.3 + j * 0.2), h * (0.3 + j * 0.2) + 2.5, z + d * 0.35, z - d * 0.35, [1.0, 0.9, 0.55], 1);
+      // buttresses down the front face
+      for (const bx of [-0.3, 0.3]) m.prism('zy', [[z + d / 2, 0], [z + d / 2 + h * 0.18, 0], [z + d / 2, h * 0.7]], x + bx * w - 2, x + bx * w + 2, shade(base, 0.68));
+    }
+  };
+  const turret = (x, y, z) => addEnt({ type: 'turret', x, y: y + 5, z: zAbs + z, r: 11, hp: 1, shot: rr(0.5, 2), pts: 2 });
+  const drones = (n, y0) => {
+    const gx = rr(-70, 70);
+    for (let i = 0; i < n; i++) addEnt({ type: 'drone', x: gx, bx: gx + (i - (n - 1) / 2) * 38, y: y0, by: y0 + rr(-8, 8), z: zAbs - rr(40, L - 40), r: 11, hp: 1, pts: 2 });
+  };
+
+  if (info.type === 'gap') {
+    if (info.i > 0 || info.ship > 1) drones(3, rr(0, 45));
+    starLine(rr(-80, 80), rr(0, 50), rr(-80, 80), rr(0, 50), 5, -40, -L + 40);
+  } else if (info.type === 'surface') {
+    m.box(-HULL, HULL, -120, 0, 0, -L, shade(base, 0.9));
+    greebleTop(-HULL, HULL, 50);
+    hullBits(-HULL, HULL, 16);
+    superstructure(-1); superstructure(1);
+    for (let z = 25; z < L; z += 50) for (const sx of [-150, 150]) m.sphere(sx, 0.3, -z, 2.2, 1.4, 6, 8, 3, [0.5, 0.9, 1.0], 1, true);
+    if (info.i === 0) {
+      // the bow: a rounded lip across the front
+      m.lathe('x', 0, -2, -2, [[-HULL, 7], [HULL, 7]], 12, shade(base, 1.12));
+    }
+    if (info.i > 0 && info.i < info.count - 1) {
+      // towers to steer around
+      const n = 1 + (R() < 0.5 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const w = rr(14, 22), h = rr(32, 70), x = rr(-110, 110), z = -rr(40, L - 40), r = w / 2 * 1.08;
+        m.lathe('y', x, 0, z, [[0, r * 1.25], [3, r * 1.25], [3, r], [h * 0.58, r * 0.86], [h * 0.58, r * 1.12, [1.0, 0.75, 0.2], 1], [h * 0.58 + 3, r * 1.12],
+          [h * 0.58 + 3, r * 0.84], [h - 4, r * 0.66], [h - 4, r * 0.8], [h, r * 0.8], [h, 0]], 12, shade(base, 0.62));
+        m.sphere(x, h + 1.5, z, 2.4, 2.4, 2.4, 10, 6, [1.0, 0.25, 0.2], 1);
+        obstacles.push({ k, x0: x - w / 2, x1: x + w / 2, y0: 0, y1: h, z0: zAbs + z - w / 2, z1: zAbs + z + w / 2 });
+      }
+      if (R() < 0.75) turret(rr(-100, 100), 0, -rr(60, L - 60));
+      if (info.ship > 1 && R() < 0.5) drones(2, rr(20, 50));
+    }
+    if (info.i === info.count - 1) starLine(0, 40, 0, 12, 5, -30, -L + 20);   // lead the pilot to the channel
+    else starLine(rr(-90, 90), rr(14, 45), rr(-90, 90), rr(14, 45), 5, -40, -L + 40);
+  } else {
+    const wallZ = info.type === 'core' ? -CORE_WALL : -L;
+    // hull either side of the channel, and the channel floor
+    m.box(-HULL, -TW / 2, -120, 0, 0, -L, shade(base, 0.9));
+    m.box(TW / 2, HULL, -120, 0, 0, -L, shade(base, 0.9));
+    m.box(-TW / 2, TW / 2, -120, -TD, 0, wallZ, dark);
+    if (info.type === 'core') m.box(-TW / 2, TW / 2, -120, 0, wallZ, -L, shade(base, 0.9));
+    greebleTop(-HULL, -TW / 2 - 6, 18); greebleTop(TW / 2 + 6, HULL, 18);
+    hullBits(-HULL, -TW / 2 - 8, 6); hullBits(TW / 2 + 8, HULL, 6);
+    if (R() < 0.6) superstructure(-1);
+    if (R() < 0.6) superstructure(1);
+    // rails on the lips, wall panels, ribs, pipes, and the running lights that give the speed
+    for (const s of [-1, 1]) {
+      const zEnd = -wallZ;
+      m.lathe('z', s * (TW / 2 + 1.5), 1, 0, [[-L, 2.4], [0, 2.4]], 10, shade(base, 1.2));
+      for (let i = 0; i < 14; i++) {
+        const d = rr(15, 60), h = rr(8, 30), y = -rr(4, TD - h - 2), z = -rr(d / 2, zEnd - d / 2), t = rr(1.5, 4);
+        m.box(s * TW / 2, s * (TW / 2 - t), y - h, y, z + d / 2, z - d / 2, shade(base, rr(0.5, 0.85)));
+      }
+      for (let z = 30; z < zEnd - 6; z += 60) {
+        // a rib with a sloped foot
+        m.box(s * TW / 2, s * (TW / 2 - 5), -TD, 0, -z + 2.5, -z - 2.5, shade(base, 0.55));
+        m.prism('xy', [[s * (TW / 2 - 5), -TD], [s * (TW / 2 - 16), -TD], [s * (TW / 2 - 5), -TD + 22]], -z - 2.5, -z + 2.5, shade(base, 0.5));
+      }
+      pipeZ(s * (TW / 2 - 6.5), -34, 0, wallZ, 2.4, shade(base, 0.78));
+      pipeZ(s * (TW / 2 - 6.5), -40, 0, wallZ, 1.5, [0.75, 0.45, 0.25]);
+      pipeZ(s * (TW / 2 - 7), -TD + 3, 0, wallZ, 3, shade(base, 0.7));
+      for (let z = 20; z < zEnd - 10; z += 60) {
+        m.sphere(s * (TW / 2 - 5.2), -18, -z, 1.6, 2.4, 14, 8, 6, [0.4, 0.95, 1.0], 1);
+        m.sphere(s * (TW / 2 - 5.2), -56, -z - 30, 1.4, 1.8, 14, 8, 6, [1.0, 0.6, 0.2], 1);
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      const w = rr(12, 40), d = rr(15, 50), x = rr(-TW / 2 + 10 + w / 2, TW / 2 - 10 - w / 2), z = -rr(d / 2, -wallZ - d / 2);
+      m.box(x - w / 2, x + w / 2, -TD, -TD + rr(0.6, 3), z + d / 2, z - d / 2, shade(base, rr(0.45, 0.75)));
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = rr(-40, 40), z = -rr(20, -wallZ - 20), r = rr(4, 8);
+      m.sphere(x, -TD, z, r, r * 0.5, r, 14, 5, shade(base, rr(0.6, 0.85)), 0, true);
+    }
+    if (info.type === 'trench') {
+      if (info.i > 0 && info.i % 3 === 1) {
+        // a round beam across the channel: fly over the low ones, under the high ones
+        const low = (info.i / 3 | 0) % 2 === 0, y0 = low ? -TD : -30, y1 = low ? -44 : 0, z = -L / 2;
+        const prof = [];
+        for (let x = -TW / 2, j = 0; x < TW / 2; x += 12, j++) prof.push(j % 2 ? [x, 1, [1.0, 0.8, 0.15], 1] : [x, 1, shade(base, 0.45), 0]);
+        prof.push([TW / 2, 1]);
+        m.lathe('x', 0, (y0 + y1) / 2, z, prof, 14, dark, 0, { sx: (y1 - y0) / 2, sy: 6.5 });
+        obstacles.push({ k, x0: -TW / 2, x1: TW / 2, y0, y1, z0: zAbs + z - 6, z1: zAbs + z + 6 });
+        starLine(0, low ? -22 : -58, 0, low ? -22 : -58, 3, z + 50, z - 50);
+      } else {
+        const x = rr(-35, 35), y = rr(-60, -22);
+        starLine(x, y, rr(-35, 35), rr(-60, -22), 5, -40, -L + 40);
+        if (info.i > 0 && R() < 0.7) turret(rr(-40, 40), -TD, -rr(80, L - 60));
+      }
+    } else {
+      // the glowing core sits in a round socket in the end wall
+      m.lathe('z', 0, -38, 0, [[wallZ, 36], [wallZ + 6, 33], [wallZ + 6, 28], [wallZ, 26]], 24, dark);
+      m.lathe('z', 0, -38, 0, [[wallZ + 0.5, 0], [wallZ + 0.5, 26]], 24, [0.12, 0.08, 0.16]);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; m.sphere(Math.cos(a) * 30.5, -38 + Math.sin(a) * 30.5, wallZ + 6.5, 1.8, 1.8, 1.2, 8, 5, [1, 0.5, 0.8], 1); }
+      addEnt({ type: 'core', x: 0, y: -38, z: zAbs + wallZ + 16, r: 24, hp: 6, pts: 20, ship: info.ship });
+      starLine(0, -38, 0, -38, 3, -20, -110);
+    }
+  }
+  let buf = null;
+  if (gl && m.n) { buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, m.a.subarray(0, m.n), gl.STATIC_DRAW); }
+  return { k, buf, count: m.n / 10 };
+}
+
+// far-away stars and a ringed planet, drawn around the pilot so they never get closer
+const sky = new Mesh(200000);
+(function () {
+  const R = rng(4242);
+  for (let i = 0; i < 420; i++) {
+    const a = R() * TAU, e = (R() - 0.35) * 2.2, d = 1500 + R() * 400, s = 2 + R() * 4;
+    const x = Math.cos(a) * Math.cos(e) * d, y = Math.sin(e) * d, z = Math.sin(a) * Math.cos(e) * d;
+    const c = [[1, 1, 1], [0.8, 0.9, 1], [1, 0.93, 0.78], [0.85, 0.78, 1]][i % 4];
+    sky.lathe('y', x, y, z, [[-s, 0], [0, s], [s, 0]], 4, c, 2);
+  }
+  const P = [[0.8, 0.58, 0.36], [0.76, 0.48, 0.3], [0.85, 0.66, 0.44], [0.7, 0.42, 0.28]];
+  sky.sphere(900, 520, -1500, 250, 250, 250, 40, 22, P[0], 2, false, P);
+  sky.at(900, 520, -1500, 0, [[0.96, 0.28, 0], [-0.26, 0.9, 0.35], [0.1, -0.33, 0.94]]);
+  sky.lathe('y', 0, 0, 0, [[0, 320, [0.8, 0.7, 0.55]], [0, 370, [0.55, 0.45, 0.38]], [0, 395, [0.85, 0.75, 0.6]], [0, 470]], 56, [0.8, 0.7, 0.55], 2);
+  sky.home();
+})();
+let skyBuf = null;
+if (gl) { skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.bufferData(gl.ARRAY_BUFFER, sky.a.subarray(0, sky.n), gl.STATIC_DRAW); }
+const dyn = new Mesh(600000);
+const dynBuf = gl ? gl.createBuffer() : null;
+
+// ---------- state ----------
+let state = 'title';          // title (the game flies itself behind the title) | play
+let paused = false, time = 0;
+const ship = { x: 0, y: 30, z: 0, vx: 0, vy: 0, roll: 0, pitch: 0 };
+const ctl = { nx: 0, ny: 0.3 };   // where the pilot points, -1..1 each way
+const ptr = { x: 0, y: 0, seen: false };
+let firing = false, fireCool = 0, gunSide = 1;
+let shield = 100, invuln = 0, shake = 0, flash = 0, whiteout = 0;
+let score = 0, best = 0, lastK = -1, speed = 180;
+let msg = { text: '', sub: '', t: 0, full: 1 };
+let locked = null, VP = null;
+const keys = {};
+try { best = parseInt(localStorage.getItem('comet-patrol-best') || '0', 10) || 0; } catch (e) {}
+
+function resetWorld() {
+  for (const c of chunks.values()) if (c.buf) gl.deleteBuffer(c.buf);
+  chunks = new Map(); plan = []; shipCount = 0; ents = []; bolts = []; parts = []; obstacles = [];
+  ship.x = 0; ship.y = 30; ship.z = 0; ship.vx = 0; ship.vy = 0;
+  lastK = -1; shield = 100; invuln = 0; score = 0; locked = null;
+}
+function startGame() { resetWorld(); state = 'play'; paused = false; ctl.nx = 0; ctl.ny = 0.3; say('HERE WE GO!', 'Point where you want to fly. Hold to zap!', 3); sfx.fanfare(); }
+
+// ---------- input ----------
+function setPtr(e) {
+  ptr.x = e.clientX; ptr.y = e.clientY; ptr.seen = true;
+  ctl.nx = clamp((e.clientX / W * 2 - 1) * 1.2, -1, 1);
+  ctl.ny = clamp(-(e.clientY / H * 2 - 1) * 1.2, -1, 1);
+}
+function press() { audioOn(); if (state === 'title') { startGame(); return true; } return false; }
+hudc.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const fresh = press(); setPtr(e);
+  if (!fresh) firing = true;
+  try { hudc.setPointerCapture(e.pointerId); } catch (err) {}
+});
+hudc.addEventListener('pointermove', e => { if (state === 'play') setPtr(e); });
+const stopFire = () => { firing = false; };
+hudc.addEventListener('pointerup', stopFire);
+hudc.addEventListener('pointercancel', stopFire);
+hudc.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ' || k === 'enter') press();
+  if (k === 'm') muted = !muted;
+  if (k === 'p' && state === 'play') paused = !paused;
+  if (k === 'f') {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  }
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; firing = false; });
+
+// ---------- game helpers ----------
+function say(text, sub, secs) { msg = { text, sub: sub || '', t: secs || 2.4, full: secs || 2.4 }; }
+function addScore(n) {
+  if (state !== 'play') return;
+  score += n;
+  if (score > best) { best = score; try { localStorage.setItem('comet-patrol-best', String(best)); } catch (e) {} }
+}
+function bonk(amount) {
+  if (invuln > 0) return;
+  shake = 0.45; flash = 0.5; if (state === 'play') sfx.bonk();
+  shield -= amount;
+  if (shield <= 0) { shield = 0; invuln = 3; if (state === 'play') { say('SHIELDS RECHARGING', 'Hang on, pilot!', 2.4); sfx.refill(); } }
+}
+function explode(x, y, z, col, n, power) {
+  power = power || 1;
+  for (let i = 0; i < n; i++) {
+    const a = rnd(0, TAU), b = rnd(-1, 1), sp = rnd(20, 110) * power, k = rnd(0.7, 1.3);
+    parts.push({ x, y, z, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8 + 20, vz: b * sp, life: rnd(0.4, 1.1), size: rnd(1, 3.2) * power, col: [Math.min(1, col[0] * k), Math.min(1, col[1] * k), Math.min(1, col[2] * k)] });
+  }
+}
+function kill(e) {
+  e.dead = true;
+  const quiet = state !== 'play';
+  if (e.type === 'goo') { explode(e.x, e.y, e.z, [1, 0.6, 0.2], 8, 0.6); if (!quiet) sfx.ding(); return; }
+  addScore(e.pts || 1);
+  if (e.type === 'core') {
+    for (let i = 0; i < 9; i++) explode(e.x + rnd(-160, 160), e.y + rnd(0, 90), e.z - rnd(0, 110), [1, rnd(0.4, 0.9), 0.3], 26, 3.2);
+    whiteout = 1; shake = 0.9;
+    if (!quiet) { sfx.boom(); sfx.fanfare(); say('KABOOM!', 'You got starship ' + e.ship + '!', 3.2); }
+    return;
+  }
+  explode(e.x, e.y, e.z, e.type === 'turret' ? [1, 0.5, 0.3] : [0.8, 0.5, 1], 20, 1);
+  if (!quiet) sfx.pop();
+}
+const shootable = e => !e.dead && e.type !== 'star';
+function findLock() {
+  let bestE = null, bestD = 1e9;
+  for (const e of ents) {
+    if (!shootable(e)) continue;
+    const dz = ship.z - e.z;
+    if (dz < 12 || dz > 620) continue;
+    const reach = 24 + dz * 0.075 + (e.type === 'core' ? 45 : 0);
+    if (Math.abs(e.x - ship.x) > reach || Math.abs(e.y - ship.y) > reach) continue;
+    if (dz < bestD) { bestD = dz; bestE = e; }
+  }
+  return bestE;
+}
+function fireBolt() {
+  gunSide = -gunSide;
+  bolts.push({ x: ship.x + gunSide * 12, y: ship.y, z: ship.z - 6, dx: 0, dy: 0, dz: -1, target: locked, life: 0.9 });
+  if (state === 'play') sfx.pew();
+}
+function shootGoo(from) {
+  const dz = ship.z - from.z, closing = speed + 90, t = dz / closing;
+  ents.push({ type: 'goo', x: from.x, y: from.y + 4, z: from.z + 8, vx: (ship.x - from.x) / t, vy: (ship.y - from.y - 4) / t, vz: 90, r: 7, hp: 1, t: 0 });
+  if (state === 'play') tone('sine', 300, 180, 0.2, 0.1);
+}
+
+// the title screen and #demo fly themselves
+function autopilot() {
+  let t = null, bd = 1e9;
+  for (const e of ents) {
+    if (e.dead) continue;
+    const dz = ship.z - e.z;
+    if (dz < 30 || dz > 380 || dz > bd) continue;
+    if (e.type === 'goo') continue;
+    bd = dz; t = e;
+  }
+  let tx = 0, ty = trenchAt(ship.z - 120) ? -38 : 26;
+  if (t) { tx = t.x; ty = t.type === 'turret' ? t.y + 16 : t.y; }
+  for (const o of obstacles) {
+    const dz = ship.z - o.z1;
+    if (dz < -20 || dz > 260) continue;
+    if (o.x1 - o.x0 > 100) ty = o.y0 < -60 ? -22 : -58;            // a beam: over or under
+    else if (Math.abs((o.x0 + o.x1) / 2 - tx) < 28) tx = (o.x0 + o.x1) / 2 + (tx >= (o.x0 + o.x1) / 2 ? 34 : -34);
+  }
+  ctl.nx += (clamp(tx / XR, -1, 1) - ctl.nx) * 0.15;
+  ctl.ny += (clamp((ty - 8) / 70, -1, 1) - ctl.ny) * 0.15;
+}
+
+// ---------- update ----------
+function update(dt) {
+  time += dt;
+  const auto = state === 'title' || DEMO;
+  if (auto) autopilot();
+  else {
+    const ks = 1.6 * dt;
+    if (keys['arrowleft'] || keys['a']) ctl.nx -= ks;
+    if (keys['arrowright'] || keys['d']) ctl.nx += ks;
+    if (keys['arrowup'] || keys['w']) ctl.ny += ks;
+    if (keys['arrowdown'] || keys['s']) ctl.ny -= ks;
+    ctl.nx = clamp(ctl.nx, -1, 1); ctl.ny = clamp(ctl.ny, -1, 1);
+  }
+
+  // fly forward
+  const here = planAt(Math.floor(-ship.z / L));
+  speed = 170 + Math.min(here.ship, 6) * 10;
+  ship.z -= speed * dt;
+
+  // steer toward where the pilot points; the ship pulls itself up before a wall
+  const px = ship.x, py = ship.y;
+  let tx = ctl.nx * XR, ty = 8 + ctl.ny * 70;
+  let x = ship.x + (tx - ship.x) * Math.min(1, dt * 4.5);
+  if (ship.y < 4 && trenchAt(ship.z)) x = clamp(x, -(TW / 2 - 9), TW / 2 - 9);
+  const ahead = Math.max(floorAt(x, ship.z), floorAt(x, ship.z - 70), floorAt(x, ship.z - 150), -TD) + 9;
+  ty = Math.max(ty, ahead);
+  let y = ship.y + (ty - ship.y) * Math.min(1, dt * 5);
+  y = Math.max(y, Math.max(floorAt(x, ship.z), -TD) + 5);
+  ship.x = x; ship.y = y;
+  ship.vx = (x - px) / Math.max(dt, 1e-4); ship.vy = (y - py) / Math.max(dt, 1e-4);
+  ship.roll += (clamp(-ship.vx * 0.004, -0.6, 0.6) - ship.roll) * Math.min(1, dt * 8);
+  ship.pitch += (clamp(ship.vy * 0.005, -0.5, 0.5) - ship.pitch) * Math.min(1, dt * 8);
+
+  // build the chunks ahead, drop the ones behind
+  const kNow = Math.floor(-ship.z / L);
+  for (let k = Math.max(0, kNow - 1); k <= kNow + 7; k++) if (!chunks.has(k)) chunks.set(k, buildChunk(k));
+  for (const [k, c] of chunks) if (k < kNow - 1) { if (c.buf) gl.deleteBuffer(c.buf); chunks.delete(k); }
+  obstacles = obstacles.filter(o => o.k >= kNow - 1);
+
+  // say what is coming
+  if (kNow !== lastK) {
+    lastK = kNow;
+    if (state === 'play') {
+      const a = planAt(kNow), b = planAt(kNow + 1), c = planAt(kNow + 2);
+      if (b.type === 'surface' && b.i === 0) { say('STARSHIP ' + b.ship, 'Fly low over it!', 2.6); sfx.alarm(); }
+      else if (b.type === 'trench' && b.i === 0) say('DIVE INTO THE CHANNEL!', 'Point down', 2.6);
+      else if (c.type === 'core') say('ZAP THE GLOWING CORE!', '', 2.6);
+      else if (a.type === 'gap' && a.i === 0 && a.ship > 1 && msg.t <= 0) say('ON TO THE NEXT ONE!', '', 2);
+    }
+  }
+
+  locked = findLock();
+  fireCool -= dt;
+  if ((firing || keys[' '] || (auto && locked)) && fireCool <= 0) { fireCool = 0.15; fireBolt(); }
+
+  if (invuln > 0) { invuln -= dt; if (invuln <= 0) { shield = 100; if (state === 'play') say('SHIELDS FULL!', '', 1.4); } }
+  else shield = Math.min(100, shield + 6 * dt);
+  shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt); whiteout = Math.max(0, whiteout - dt * 0.8);
+  if (msg.t > 0) msg.t -= dt;
+
+  // bumping into towers and beams
+  for (const o of obstacles) {
+    if (o.hit) continue;
+    if (ship.z - 8 < o.z1 && ship.z + 8 > o.z0 && ship.x + 8 > o.x0 && ship.x - 8 < o.x1 && ship.y + 3 > o.y0 && ship.y - 3 < o.y1) {
+      o.hit = true; bonk(15); explode(ship.x, ship.y, ship.z - 6, [1, 0.8, 0.4], 14, 0.8);
+    }
+  }
+
+  // everything else in space
+  for (const e of ents) {
+    if (e.dead) continue;
+    e.t += dt;
+    const dz = ship.z - e.z;
+    if (dz < -30) { e.dead = true; continue; }
+    if (e.type === 'star') {
+      if (Math.abs(dz) < 12 && Math.abs(e.x - ship.x) < 16 && Math.abs(e.y - ship.y) < 14) {
+        e.dead = true; addScore(1); explode(e.x, e.y, e.z - 25, [1, 0.9, 0.3], 5, 0.35); if (state === 'play') sfx.ding();
+      }
+    } else if (e.type === 'turret') {
+      if (planAt(e.k).ship > 1 && dz > 160 && dz < 620) { e.shot -= dt; if (e.shot <= 0) { e.shot = 2.4; shootGoo(e); } }
+    } else if (e.type === 'drone') {
+      if (dz < 1000) {
+        e.z += 70 * dt;
+        e.x = e.bx + Math.sin(e.t * 1.8) * 26; e.y = e.by + Math.cos(e.t * 2.4) * 10;
+        if (Math.abs(dz) < 10 && Math.abs(e.x - ship.x) < 15 && Math.abs(e.y - ship.y) < 10) { kill(e); bonk(15); }
+      }
+    } else if (e.type === 'goo') {
+      e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
+      if (Math.abs(dz) < 9 && Math.abs(e.x - ship.x) < 11 && Math.abs(e.y - ship.y) < 8) { e.dead = true; bonk(10); }
+    }
+  }
+
+  // laser bolts home in on what is locked
+  for (const b of bolts) {
+    b.life -= dt;
+    const t = b.target;
+    if (t && !t.dead) {
+      const dx = t.x - b.x, dy = t.y - b.y, dz = t.z - b.z, d = Math.hypot(dx, dy, dz) || 1;
+      b.dx = dx / d; b.dy = dy / d; b.dz = dz / d;
+    }
+    const step = 950 * dt;
+    b.x += b.dx * step; b.y += b.dy * step; b.z += b.dz * step;
+    if (t && !t.dead && (Math.hypot(t.x - b.x, t.y - b.y, t.z - b.z) < t.r + step || b.z <= t.z)) {
+      b.life = 0; t.hp--; t.hitT = 0.12;
+      if (t.hp <= 0) kill(t);
+      else { explode(b.x, b.y, t.z + 4, [1, 1, 0.6], 6, 0.6); if (state === 'play') sfx.ding(); }
+    } else if (!t && b.y < Math.max(floorAt(b.x, b.z), -200)) {
+      b.life = 0; explode(b.x, b.y, b.z, [0.5, 1, 0.8], 3, 0.4);
+    }
+  }
+  for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
+  for (const e of ents) if (e.hitT > 0) e.hitT -= dt;
+
+  ents = ents.filter(e => !e.dead);
+  bolts = bolts.filter(b => b.life > 0);
+  parts = parts.filter(p => p.life > 0);
+  if (locked && locked.dead) locked = null;
+}
+
+// ---------- drawing: the 3D scene ----------
+function shipAxes(roll, pitch) {
+  const cr = Math.cos(roll), sr = Math.sin(roll), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  return [[cr, sr, 0], [-sr * cp, cr * cp, sp], [sr * sp, -cr * sp, cp]];
+}
+function drawShipModel(m, ox, oy, oz) {
+  m.at(ox, oy, oz, 0, shipAxes(ship.roll, ship.pitch));
+  const blink = invuln > 0 && Math.floor(time * 10) % 2 === 0;
+  const white = blink ? [1, 0.9, 0.5] : [0.95, 0.96, 1.0], orange = [1.0, 0.5, 0.12], darkc = [0.2, 0.22, 0.3], grey = [0.6, 0.63, 0.7];
+  // body: a tapered tube, orange at the nose
+  m.lathe('z', 0, 0, 0, [[-15.5, 0, orange], [-15, 0.45, orange], [-12.5, 1.15, orange], [-10, 1.7, white], [-6, 2.3], [-1, 2.6], [5, 2.5], [8, 2.0, grey], [9, 1.5, grey], [9, 0]], 18, white, 0, { sy: 0.78 });
+  m.lathe('z', 0, 0, 0, [[-6.2, 2.36, orange], [-5.2, 2.44, orange], [-5.2, 2.4]], 18, orange, 0, { sy: 0.78 });
+  // canopy
+  m.sphere(0, 1.25, -4.2, 1.45, 1.5, 3.6, 14, 8, [0.3, 0.8, 1.0], 0.55);
+  // swept wings, with a white stripe and a pod on each tip
+  for (const s of [-1, 1]) {
+    m.prism('xz', [[s * 1.8, -2.5], [s * 15, 4.2], [s * 15, 7.6], [s * 1.8, 7.2]], -0.55, 0.05, orange);
+    m.prism('xz', [[s * 8.6, 1.3], [s * 11, 2.55], [s * 11, 7.5], [s * 8.6, 7.4]], 0.05, 0.14, white);
+    m.lathe('z', s * 15.2, -0.25, 0, [[0.5, 0], [2.2, 0.75], [8.2, 0.85], [9.4, 0.5], [9.4, 0]], 10, white);
+    m.lathe('z', s * 15.2, -0.25, 0, [[-2.5, 0.22, darkc], [0.9, 0.3, darkc]], 6, darkc);
+    m.sphere(s * 15.2, -0.25, -2.6, 0.4, 0.4, 0.5, 6, 4, [0.5, 1, 0.8], 1);
+    // tail planes
+    m.prism('xz', [[s * 1.4, 5.6], [s * 6, 8.4], [s * 6, 9.6], [s * 1.4, 9]], 0.5, 0.8, white);
+    // engines and their glow
+    m.lathe('z', s * 2.9, -0.2, 0, [[3.5, 0], [4.2, 1.25, darkc], [9.6, 1.5, darkc], [10.6, 1.25, grey], [10.6, 0.95, [0.1, 0.1, 0.15]], [9.8, 0.9]], 14, darkc);
+    const fl = 3 + Math.random() * 3.5;
+    m.lathe('z', s * 2.9, -0.2, 0, [[9.9, 0.85], [10.6 + fl * 0.3, 0.7], [10.6 + fl, 0]], 10, [0.4, 0.9, 1.0], 1);
+    m.lathe('z', s * 2.9, -0.2, 0, [[9.95, 0.45], [10.6 + fl * 0.6, 0]], 8, [0.9, 1, 1], 1);
+  }
+  // tail fin
+  m.prism('zy', [[3.5, 1.6], [7.4, 5.6], [9.4, 5.6], [8.8, 1.4]], -0.28, 0.28, orange);
+  m.prism('zy', [[7.0, 4.6], [7.9, 5.6], [9.4, 5.6], [9.25, 4.6]], -0.32, 0.32, white);
+  m.home();
+}
+function drawScene() {
+  if (!gl) return;
+  const sx = shake > 0 ? rnd(-1, 1) * shake * 4 : 0, sy = shake > 0 ? rnd(-1, 1) * shake * 4 : 0;
+  const eye = [ship.x * 0.82 + sx, ship.y + 13 + sy, 52], at = [ship.x * 0.92, ship.y + 1, -90];
+  VP = mul(persp(1.05, W / H, 2, 5000), lookAt(eye, at, [0, 1, 0]));
+  gl.clearColor(0.027, 0.039, 0.11, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(loc.uVP, false, new Float32Array(VP));
+  gl.uniform3f(loc.uFog, 0.027, 0.039, 0.11);
+
+  gl.uniform3f(loc.uOff, 0, 0, 0);
+  bindBuf(skyBuf); gl.drawArrays(gl.TRIANGLES, 0, sky.n / 10);
+
+  for (const c of chunks.values()) {
+    if (!c.buf) continue;
+    gl.uniform3f(loc.uOff, 0, 0, -c.k * L - ship.z);
+    bindBuf(c.buf); gl.drawArrays(gl.TRIANGLES, 0, c.count);
+  }
+
+  // moving things, rebuilt each frame relative to the pilot
+  const m = dyn; m.reset();
+  drawShipModel(m, ship.x, ship.y, 0);
+  const STAR = [];
+  for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 2.3 : 5.4; STAR.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  for (const e of ents) {
+    const z = e.z - ship.z;
+    if (z < -2200 || z > 25) continue;
+    const hit = e.hitT > 0, far = z < -900;
+    if (e.type === 'star') {
+      m.at(e.x, e.y + Math.sin(e.t * 3) * 0.8, z, e.t * 3);
+      m.prism('xy', STAR, -1.1, 1.1, [1, 0.85, 0.2], 1);
+      if (!far) m.sphere(0, 0, 0, 1.9, 1.9, 1.7, 8, 5, [1, 0.97, 0.6], 1);
+    } else if (e.type === 'turret') {
+      m.at(e.x, e.y, z, 0);
+      m.lathe('y', 0, 0, 0, [[-5, 0], [-5, 9.5], [-3.4, 9.5], [-2.4, 7], [-1, 7], [-1, 0]], 14, hit ? [1, 1, 1] : [0.35, 0.37, 0.45]);
+      m.sphere(0, -1, 0, 5.6, 6.4, 5.6, 14, 6, hit ? [1, 1, 1] : [0.9, 0.25, 0.25], 0, true);
+      m.lathe('z', 0, 2.2, 0, [[3, 1.4], [12.5, 1.1], [12.5, 1.8], [14.5, 1.8], [14.5, 0]], 10, [0.25, 0.25, 0.3]);
+      m.sphere(0, 2.2, 14.6, 1.2, 1.2, 0.8, 8, 5, [1, 0.6, 0.2], 1);
+    } else if (e.type === 'drone') {
+      const c = hit ? [1, 1, 1] : [0.62, 0.35, 0.95], sg = far ? 8 : 16;
+      m.at(e.x, e.y, z, 0);
+      m.sphere(0, 0, 0, 6.5, 6.2, 6.5, sg, far ? 6 : 10, c);
+      m.lathe('y', 0, -1, 0, [[-0.9, 6], [0, 11.5, [0.3, 0.17, 0.52]], [0.9, 6]], sg, [0.42, 0.24, 0.7]);
+      m.sphere(0, 0.6, 5.1, 3.5, 3.5, 2.2, 12, 7, [1, 1, 1], 0.8);
+      m.sphere(clamp((ship.x - e.x) * 0.05, -1.4, 1.4), 0.6 + clamp((ship.y - e.y) * 0.05, -1, 1), 6.9, 1.6, 1.6, 0.9, 10, 6, [0.08, 0.08, 0.2], 1);
+      m.lathe('y', 0, 0, 0, [[5.8, 0.4], [10, 0.25]], 6, [0.9, 0.9, 1]);
+      m.sphere(0, 11, 0, 1.3, 1.3, 1.3, 8, 5, [1, 0.4, 0.5], 1);
+    } else if (e.type === 'goo') {
+      const s = 4.5 + Math.sin(e.t * 16) * 0.8;
+      m.home(); m.sphere(e.x, e.y, z, s, s * 0.9, s, 10, 7, [1, 0.6, 0.15], 1);
+    } else if (e.type === 'core') {
+      const s = 14 + Math.sin(e.t * 7) * 2;
+      m.at(e.x, e.y, z, e.t * 1.5);
+      m.sphere(0, 0, 0, s, s, s, 20, 12, hit ? [1, 1, 1] : [1, 0.3, 0.75], 1, false, hit ? null : [[1, 0.3, 0.75], [1, 0.45, 0.85]]);
+      m.lathe('y', 0, 0, 0, [[-1.3, s * 1.45], [0, s * 1.6], [1.3, s * 1.45], [-1.3, s * 1.45]], 24, [1, 0.9, 0.97], 1);
+      m.at(e.x, e.y, z, -e.t * 2.2);
+      m.lathe('x', 0, 0, 0, [[-1.3, s * 1.25], [0, s * 1.4], [1.3, s * 1.25], [-1.3, s * 1.25]], 24, [0.7, 0.95, 1], 1);
+    }
+  }
+  for (const b of bolts) {
+    const az = [b.dx, b.dy, b.dz];
+    let ax = [az[2], 0, -az[0]]; const l = Math.hypot(ax[0], ax[2]) || 1; ax = [ax[0] / l, 0, ax[2] / l];
+    const ay = [az[1] * ax[2], az[2] * ax[0] - az[0] * ax[2], -az[1] * ax[0]];
+    m.at(b.x, b.y, b.z - ship.z, 0, [ax, ay, az]);
+    m.lathe('z', 0, 0, 0, [[-10, 0], [-7, 0.8], [7, 0.8], [10, 0]], 8, [0.45, 1, 0.75], 2);
+  }
+  m.home();
+  for (const p of parts) {
+    if (p.z - ship.z > 15) continue;   // never loom right in front of the camera
+    const s = p.size * clamp(p.life / 0.4, 0.2, 1) * 1.3;
+    m.lathe('y', p.x, p.y, p.z - ship.z, [[-s, 0], [0, s], [s, 0]], 4, p.col, 2, { flat: true });
+  }
+  gl.uniform3f(loc.uOff, 0, 0, 0);
+  bindBuf(dynBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, m.a.subarray(0, m.n), gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.TRIANGLES, 0, m.n / 10);
+}
+function project(x, y, zRel) {
+  if (!VP) return null;
+  const cx = VP[0] * x + VP[4] * y + VP[8] * zRel + VP[12], cy = VP[1] * x + VP[5] * y + VP[9] * zRel + VP[13], cw = VP[3] * x + VP[7] * y + VP[11] * zRel + VP[15];
+  if (cw <= 0.1) return null;
+  return { x: (cx / cw * 0.5 + 0.5) * W, y: (1 - (cy / cw * 0.5 + 0.5)) * H, s: H / cw };
+}
+
+// ---------- drawing: the flat layer on top ----------
+function roundRect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function star5(x, y, r, color) {
+  g.fillStyle = color; g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    if (i) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  g.closePath(); g.fill();
+}
+function bigText(text, y, size, color) {
+  g.font = '900 ' + size + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.lineWidth = size * 0.16; g.strokeStyle = 'rgba(8,10,30,0.85)';
+  g.strokeText(text, W / 2, y); g.fillStyle = color; g.fillText(text, W / 2, y);
+}
+function drawHud() {
+  g.clearRect(0, 0, W, H);
+  const u = Math.min(W, H);
+  if (!gl) { bigText('This browser cannot draw the game (no WebGL)', H / 2, u * 0.04, '#fff'); return; }
+  if (whiteout > 0) { g.fillStyle = 'rgba(255,250,235,' + Math.min(1, whiteout) * 0.9 + ')'; g.fillRect(0, 0, W, H); }
+
+  if (state === 'title') {
+    bigText('COMET PATROL', H * 0.2, Math.min(u * 0.15, W * 0.11), '#ffe14a');
+    g.globalAlpha = 0.6 + Math.sin(time * 4) * 0.4;
+    bigText('Tap, click or press SPACE to fly', H * 0.8, Math.min(u * 0.05, W * 0.045), '#fff');
+    g.globalAlpha = 1;
+    bigText('Point where you want to fly. Hold to zap.', H * 0.88, Math.min(u * 0.032, W * 0.03), '#b8c6ff');
+    if (best > 0) bigText('Best: ' + best + ' stars', H * 0.945, Math.min(u * 0.032, W * 0.03), '#ffd84a');
+    return;
+  }
+
+  // the ring on whatever the lasers are locked to
+  if (locked) {
+    const p = project(locked.x, locked.y, locked.z - ship.z);
+    if (p) {
+      const R = Math.max(20, locked.r * p.s * 1.5);
+      g.strokeStyle = '#ffe14a'; g.lineWidth = 4; g.lineCap = 'round';
+      for (let i = 0; i < 4; i++) { const a = time * 2.5 + i * Math.PI / 2; g.beginPath(); g.arc(p.x, p.y, R, a, a + 0.9); g.stroke(); }
+    }
+  }
+  if (ptr.seen && !DEMO) {
+    g.strokeStyle = 'rgba(125,255,207,0.9)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(ptr.x, ptr.y, u * 0.02, 0, TAU); g.stroke();
+    g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(ptr.x, ptr.y, 3, 0, TAU); g.fill();
+  }
+
+  // shield bar
+  const bw = Math.min(W * 0.36, 420), bh = Math.max(16, u * 0.035), bx = W / 2 - bw / 2, by = H - bh - Math.max(14, H * 0.035);
+  g.fillStyle = 'rgba(11,14,32,0.8)'; roundRect(bx - 4, by - 4, bw + 8, bh + 8, bh / 2 + 4); g.fill();
+  g.fillStyle = invuln > 0 ? (Math.floor(time * 6) % 2 ? '#ffd24a' : '#7a5d12') : shield < 35 ? '#ff7a4a' : '#45e0ff';
+  const fillW = invuln > 0 ? bw * (1 - invuln / 3) : bw * shield / 100;
+  if (fillW > bh) { roundRect(bx, by, fillW, bh, bh / 2); g.fill(); }
+  g.fillStyle = '#cfe0ff'; g.font = '700 ' + Math.max(11, u * 0.022) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'bottom';
+  g.fillText('SHIELD', W / 2, by - 7);
+
+  // stars collected, and which starship
+  const fs = Math.max(22, u * 0.06);
+  g.font = '800 ' + fs + 'px ' + FONT; g.textBaseline = 'middle';
+  star5(W * 0.05 + fs * 0.5, fs * 0.95, fs * 0.5, '#ffd84a');
+  g.lineJoin = 'round'; g.lineWidth = fs * 0.14; g.strokeStyle = 'rgba(8,10,30,0.85)';
+  g.textAlign = 'left'; g.strokeText(String(score), W * 0.05 + fs * 1.2, fs); g.fillStyle = '#fff'; g.fillText(String(score), W * 0.05 + fs * 1.2, fs);
+  g.font = '700 ' + fs * 0.55 + 'px ' + FONT; g.textAlign = 'right';
+  const label = 'STARSHIP ' + planAt(Math.floor(-ship.z / L)).ship;
+  g.strokeText(label, W * 0.95, fs); g.fillStyle = '#b8c6ff'; g.fillText(label, W * 0.95, fs);
+
+  if (msg.t > 0) {
+    const age = msg.full - msg.t;
+    g.globalAlpha = clamp(msg.t / 0.4, 0, 1);
+    const popIn = 1 + Math.max(0, 0.25 - age) * 1.6;
+    bigText(msg.text, H * 0.2, Math.min(u * 0.11, W * 0.075) * popIn, '#ffe14a');
+    if (msg.sub) bigText(msg.sub, H * 0.2 + u * 0.1, Math.min(u * 0.045, W * 0.04), '#fff');
+    g.globalAlpha = 1;
+  }
+  if (flash > 0) { g.fillStyle = 'rgba(255,70,50,' + flash * 0.6 + ')'; g.fillRect(0, 0, W, H); }
+  if (paused) { g.fillStyle = 'rgba(5,6,15,0.6)'; g.fillRect(0, 0, W, H); bigText('PAUSED', H * 0.45, u * 0.12, '#fff'); }
+}
+
+// ---------- loop ----------
+let last = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  last = now;
+  if (!paused && gl) update(dt);
+  drawScene(); drawHud();
+  requestAnimationFrame(frame);
+}
+if (DEMO && gl) {
+  startGame();
+  const sim = /sim=(\d+)/.exec(location.hash);
+  if (sim) for (let i = 0; i < +sim[1] * 60; i++) update(1 / 60);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
