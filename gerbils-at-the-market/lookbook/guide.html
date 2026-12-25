@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: the guide</title>
+<!-- The guide (web/js/look/guide.js, docs/SIMPLE.md section 2): one soft beacon on the one place to go. A stall, a
+     far post, and a pebble standing in for the gerbil. The pebble is idle, so the beacon fades in after ?delay s.
+     URL: the stage's ?mood ?t ?ui ?hud ?pr ?cam, plus ?delay=<s> (default .5), ?far=1 (point at the post 40 m off,
+     to see it through the haze), ?walk=1 (the pebble walks to the stall: the beacon fades as she arrives),
+     ?nudge=1 (a nudge 1 s after it shows), ?lite=1 (the touch path).
+     Keys: N nudge, F far/near target, 0 point(null). CC0. -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { THREE, createStage, toonMat, inkOutline, blobShadow, PAL } from './common.js';
+import { createGuide } from '../js/look/guide.js';
+
+const Q = new URLSearchParams(location.search);
+const stage = createStage({ title: 'The guide', camera: { target: [0, 1.2, 0], distance: 16, yaw: 24, pitch: 16, maxDist: 80 } });
+const S = stage.scene;
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(70, 48).rotateX(-Math.PI / 2), toonMat(PAL.grass));
+ground.receiveShadow = true; S.add(ground);
+const path = new THREE.Mesh(new THREE.PlaneGeometry(3, 60).rotateX(-Math.PI / 2), toonMat(PAL.sand));
+path.position.set(0, .01, -20); path.receiveShadow = true; S.add(path);
+
+// the stall: a counter and a striped roof
+const stall = new THREE.Group(); stall.position.set(2.5, 0, -3); S.add(stall);
+const counter = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1, 1.2), toonMat(PAL.wood)); counter.position.y = .5;
+const roof = new THREE.Mesh(new THREE.BoxGeometry(2.8, .18, 1.6), toonMat(PAL.red)); roof.position.y = 2.2;
+for (const m of [counter, roof]) { m.castShadow = true; stall.add(m); inkOutline(m); }
+for (const x of [-1.2, 1.2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 2.2), toonMat(PAL.wood));
+  p.position.set(x, 1.1, .6); p.castShadow = true; stall.add(p); }
+stall.add(blobShadow({ radius: 1.6, squash: .6 }));
+// the ring goes in front of the counter, where she stands to buy
+const spot = new THREE.Object3D(); spot.position.set(0, 0, 1.4); stall.add(spot);
+
+const post = new THREE.Mesh(new THREE.CylinderGeometry(.15, .15, 2.4), toonMat(PAL.wood));
+post.position.set(-2, 1.2, -42); post.castShadow = true; S.add(post); inkOutline(post);
+
+const pebble = new THREE.Mesh(new THREE.SphereGeometry(.35, 20, 14), toonMat(PAL.cream)); pebble.position.set(-3, .35, 5);
+pebble.castShadow = true; S.add(pebble); inkOutline(pebble);
+
+const guide = createGuide(S);
+const farSpot = new THREE.Vector3(-2, 0, -42);
+let far = Q.get('far') === '1';
+const delay = Q.has('delay') ? parseFloat(Q.get('delay')) : .5;
+const aim = () => guide.point(far ? farSpot : spot, { delay });
+aim();
+const walk = Q.get('walk') === '1', home = new THREE.Vector3(), dir = new THREE.Vector3();
+let t0 = 0, nudged = false;
+stage.onFrame(dt => {
+  t0 += dt;
+  let idle = true;
+  if (walk && t0 > 2) { spot.getWorldPosition(home); dir.subVectors(home, pebble.position).setY(0);
+    if (dir.length() > .6) { pebble.position.addScaledVector(dir.normalize(), 2.2 * dt); idle = false; } }
+  if (Q.get('nudge') === '1' && !nudged && t0 > delay + 1.5) { guide.nudge(); nudged = true; }
+  guide.update(dt, t0, { player: pebble.position, idle });
+});
+addEventListener('keydown', e => {
+  if (e.key === 'n' || e.key === 'N') guide.nudge();
+  if (e.key === 'f' || e.key === 'F') { far = !far; aim(); }
+  if (e.key === '0') guide.point(null);
+});
+window.__guide = guide; window.__stage = stage;
+stage.start();
+</script>
+</body></html>

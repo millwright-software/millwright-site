@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: The Gerbil Market</title>
+<!-- The lookbook's front page: one card per category, each opening its scene. Thumbnails in thumbs/ are 640x360 shots of
+     the new look alone (?split=0&ui=0&t=4&mood=golden). CC0, like the rest of the game. -->
+<style>
+@font-face { font-family: 'Fredoka'; src: url('../fonts/Fredoka-latin.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+:root { --paper:#fff8e7; --ink:#2b2418; --soft:#7a6a50; --card:#fffdf7; --line:#e2d4b2; --gold:#e0b53a; --warm:#f6dcae; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Fredoka, system-ui, sans-serif; color: var(--ink);
+  background: radial-gradient(ellipse at 50% -10%, #ffe6b8 0%, var(--paper) 45%, #f3e6c8 100%) fixed; min-height: 100vh; }
+header { text-align: center; padding: 44px 20px 10px; }
+h1 { font-size: clamp(34px, 5vw, 56px); font-weight: 700; margin: 0; letter-spacing: .5px; color: #5a3d1c;
+  text-shadow: 0 2px 0 #fff3d6, 0 4px 0 rgba(120, 80, 30, .18); }
+.sub { color: var(--soft); font-size: 19px; margin: 6px 0 0; }
+.curtain { height: 14px; margin: 26px auto 0; max-width: 1100px;
+  background: repeating-linear-gradient(90deg, #b5422c 0 22px, #9c3522 22px 44px); border-radius: 0 0 14px 14px;
+  box-shadow: 0 4px 0 rgba(90, 40, 20, .15); }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 30px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; }
+.card { display: block; text-decoration: none; color: inherit; background: var(--card); border: 2px solid var(--line);
+  border-radius: 18px; overflow: hidden; box-shadow: 0 3px 0 var(--line), 0 10px 24px rgba(90, 60, 20, .08);
+  transition: transform .15s ease, box-shadow .15s ease; }
+.card:hover, .card:focus-visible { transform: translateY(-3px) rotate(-.4deg);
+  box-shadow: 0 5px 0 var(--gold), 0 14px 30px rgba(90, 60, 20, .14); outline: none; border-color: var(--gold); }
+.card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--warm);
+  border-bottom: 2px solid var(--line); }
+.card .txt { padding: 12px 16px 16px; }
+.card h2 { margin: 0 0 4px; font-size: 24px; font-weight: 700; color: #5a3d1c; }
+.card p { margin: 0; color: var(--soft); font-size: 16px; line-height: 1.35; }
+.how { margin: 34px auto 0; background: var(--card); border: 2px dashed var(--line); border-radius: 18px; padding: 18px 24px; }
+.how h2 { margin: 0 0 8px; font-size: 22px; color: #5a3d1c; }
+.how ul { margin: 0; padding-left: 20px; line-height: 1.7; font-size: 17px; }
+kbd, code { font-family: Fredoka, ui-monospace, monospace; background: var(--warm); border-radius: 6px; padding: 1px 7px; font-size: .92em; }
+footer { text-align: center; color: var(--soft); font-size: 14px; padding: 10px 20px 36px; }
+</style>
+</head><body>
+<header>
+  <h1>The Gerbil Market Lookbook</h1>
+  <p class="sub">A paper theatre at golden hour: the new storybook look, one piece at a time.</p>
+  <div class="curtain"></div>
+</header>
+<main>
+  <div class="grid" id="grid"></div>
+  <section class="how">
+    <h2>How to look</h2>
+    <ul>
+      <li><b>Drag</b> to orbit around the scene, <b>wheel</b> to zoom.</li>
+      <li><kbd>T</kbd> toggles the split: the game today on the left, the new look on the right, or the new look full width.</li>
+      <li><kbd>M</kbd> steps through the moods, or pick one in the address: <code>?mood=dawn</code> <code>?mood=noon</code> <code>?mood=golden</code> <code>?mood=night</code></li>
+      <li><code>?cheap=1</code> shows the lighter iPad path on a laptop (buildings use <code>?lite=1</code>). <code>?hud</code> shows frame rate and draw calls.</li>
+    </ul>
+  </section>
+</main>
+<footer>Every picture here is drawn by our own code. Free for anyone, CC0.</footer>
+<script>
+const CARDS = [
+  ['buildings', 'Buildings', 'A timber house, the school with its clock tower, and the Lego store stall, all shingles and ink.'],
+  ['gerbil', 'The gerbil', 'Our hero three times over: sitting, walking a loop, and standing up to look around.'],
+  ['billionaire', 'Billionaires', 'The bobblehead billionaires in the market square, among the stalls and the spilled coins.'],
+  ['ground', 'Ground', 'A dirt road worn into the grass, meeting a cobbled town square.'],
+  ['trees', 'Trees', 'Fluffy leafy trees, firs and hedges that sway in the shared wind, with a touch of autumn.'],
+  ['grass', 'Grass and clutter', 'A flowery lawn by a dry-stone wall, a stepping-stone path, barrels and crates.'],
+  ['water', 'Water', 'The town fountain splashing in its basin, and a stream running past the stones.'],
+];
+const grid = document.getElementById('grid');
+for (const [key, name, line] of CARDS) {
+  const a = document.createElement('a'); a.className = 'card'; a.href = key + '.html';
+  a.innerHTML = `<img src="thumbs/${key}.jpg" alt="${name}" loading="lazy"><div class="txt"><h2>${name}</h2><p>${line}</p></div>`;
+  grid.appendChild(a);
+}
+</script>
+</body></html>

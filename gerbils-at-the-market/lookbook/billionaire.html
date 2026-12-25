@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: billionaires</title>
+<!-- The billionaires as bobblehead caricatures (billionaire.js). Left: the current game's rig (bosses2.js). Right: the new
+     look. T toggles split/full, M cycles the mood. ?mood= ?t= ?split=0 ?ui=0 ?hud ?cam=yaw,pitch,dist, and ?cheap=1 to
+     see the touch path on a laptop (?cheap=0 forces the full path on touch). -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { createStage } from './common.js';
+import { buildNew, buildCurrent, CHEAP } from './billionaire.js';
+const stage = createStage({ title: 'Billionaires' + (CHEAP ? ' (touch path)' : ''), compare: true,
+  camera: { target: [0, 1.2, -.3], distance: 6.6, yaw: 28, pitch: 11, minDist: 2.5, maxDist: 30 } });
+const [nu] = await Promise.all([buildNew(stage), buildCurrent(stage)]);
+// ?focus=swoop|dome frames one head close up (for checking the face); ?cam= still sets the angle and distance
+const focus = new URLSearchParams(location.search).get('focus');
+const who = nu.cast.find(x => x.c.kind === focus);
+if (who) { const p = new stage.THREE.Vector3(), close = new URLSearchParams(location.search).has('cam') ? undefined : 2.6;
+  stage.onFrame(() => { who.b.updateMatrixWorld(true); who.b.userData.bb.head.getWorldPosition(p); stage.orbit.set({ target: [p.x, p.y - .15, p.z], distance: close }); }); }
+stage.start();
+</script>
+</body></html>

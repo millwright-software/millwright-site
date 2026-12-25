@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: trees</title>
+<!-- Trees: today's crossed sprite cards (left) against fluffy toon trees (right): leaf cards with canopy normals over blended
+     blobs, branched tube trunks, the shared wind, a little season; a storybook clearing round them (apple tree and swing,
+     birdhouse pine, autumn maple, blossom tree, winding path, painted lawn, paper clouds) under a lighter, warmer haze.
+     ?mood= ?t= ?split=0 ?hud ?cam=yaw,pitch,dist ?cheap -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { createStage } from './common.js';
+import { buildTrees, buildCurrent, tuneMood, CHEAP } from './trees.js';
+const stage = createStage({ title: 'Trees' + (CHEAP ? ' (cheap path)' : ''), compare: true,
+  camera: { target: [-0.6, 2.7, 0.8], distance: 19, yaw: 28, pitch: 11, minDist: 3, maxDist: 70 } });
+// this page's haze is lighter and warmer than the shared MOOD row: re-tune after every mood change (M key included)
+const trees = buildTrees(stage.scene); stage.onFrame(trees.userData.tick);
+const setMood = stage.setMood; stage.setMood = name => { setMood(name); tuneMood(stage); }; tuneMood(stage);
+try { await buildCurrent(stage.left.scene, stage.renderer); } catch (e) { console.warn('[trees] current look', e); }
+stage.fitShadow();
+stage.start();
+</script>
+</body></html>

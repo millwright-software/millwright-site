@@ -1,0 +1,162 @@
+{
+ "p_valley": [
+  "af_heart",
+  1.0,
+  "Gerbil Valley, before the billionaires came. Everybody had a little, and the fountain ran."
+ ],
+ "p_jar": [
+  "af_heart",
+  0.95,
+  "Everybody put a little in the jar. The jar paid for the school, the road, and the fountain. That is what taxes are."
+ ],
+ "p_giants2": [
+  "af_heart",
+  0.95,
+  "And each one went to a stall."
+ ],
+ "p_prices_trump": [
+  "af_heart",
+  0.95,
+  "In our story, Trump made houses cost more."
+ ],
+ "p_jartake2": [
+  "af_heart",
+  0.95,
+  "In our story, they took the jar's money too."
+ ],
+ "p3_prices_trump": [
+  "af_heart",
+  0.95,
+  "In our story, Trump made things cost more. Your twenty dollars buys less now."
+ ],
+ "p3_news_bezos_1": [
+  "af_heart",
+  0.95,
+  "This part is true: Jeff Bezos bought a newspaper."
+ ],
+ "p3_news_bezos_2": [
+  "af_heart",
+  0.95,
+  "In our story, his paper said the jar was fine."
+ ],
+ "p3_news_go": [
+  "af_heart",
+  0.95,
+  "Look at the real jar."
+ ],
+ "p3_news_look": [
+  "af_heart",
+  0.95,
+  "The real jar is empty!"
+ ],
+ "p3_news_fixed": [
+  "af_heart",
+  0.95,
+  "Now the paper shows the real jar."
+ ],
+ "p3_jar_musk": [
+  "af_heart",
+  0.95,
+  "This part is true. One year, Elon Musk put in zero dollars. The rules let him."
+ ],
+ "p3_story_zuckerberg_1": [
+  "af_heart",
+  0.95,
+  "This part is true. When new apps got popular, Mark Zuckerberg bought them."
+ ],
+ "p3_giants_story": [
+  "af_heart",
+  0.95,
+  "Then, in our story, the billionaires came down the road."
+ ],
+ "p3_catchup": [
+  "af_heart",
+  0.95,
+  "In our story, the billionaires took the money from the jar, and the street fell down."
+ ],
+ "p5_market_go": [
+  "af_heart",
+  0.95,
+  "Open the box!"
+ ],
+ "p5_market": [
+  "af_heart",
+  0.95,
+  "This part is true. Seven went up the hill. Three went down the street."
+ ],
+ "p5_fair": [
+  "af_heart",
+  0.95,
+  "Is that fair?"
+ ],
+ "p5_decide": [
+  "af_heart",
+  0.95,
+  "You get to decide."
+ ],
+ "p5_news_stand": [
+  "af_heart",
+  0.95,
+  "Fix the paper!"
+ ],
+ "p5_story_bloomberg": [
+  "af_heart",
+  0.95,
+  "This part is true. Michael Bloomberg spent a giant pile of his own money to try to be president."
+ ],
+ "p5_story_walton": [
+  "af_heart",
+  0.95,
+  "This part is true. Rob Walton's family owns Walmart. Some people who work there need help buying food."
+ ],
+ "p5_story_page": [
+  "af_heart",
+  0.95,
+  "This part is true. A judge said Larry Page's Google keeps almost all the searching to itself."
+ ],
+ "td_story": [
+  "af_heart",
+  0.95,
+  "In our story..."
+ ],
+ "p5_tag_trump": [
+  "af_heart",
+  0.95,
+  "In our story, Donald Trump took the money. Go get him!"
+ ],
+ "p5_tag_ellison": [
+  "af_heart",
+  0.95,
+  "In our story, Larry Ellison took the money. Go get him!"
+ ],
+ "p5_tag_bezos": [
+  "af_heart",
+  0.95,
+  "In our story, Jeff Bezos took the money. Go get him!"
+ ],
+ "p5_tag_musk": [
+  "af_heart",
+  0.95,
+  "In our story, Elon Musk took the money. Go get him!"
+ ],
+ "p5_tag_bloomberg": [
+  "af_heart",
+  0.95,
+  "In our story, Michael Bloomberg took the money. Go get him!"
+ ],
+ "p5_tag_walton": [
+  "af_heart",
+  0.95,
+  "In our story, Rob Walton and family took the money. Go get them!"
+ ],
+ "p5_tag_zuckerberg": [
+  "af_heart",
+  0.95,
+  "In our story, Mark Zuckerberg took the money. Go get him!"
+ ],
+ "p5_tag_page": [
+  "af_heart",
+  0.95,
+  "In our story, Larry Page took the money. Go get him!"
+ ]
+}

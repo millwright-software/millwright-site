@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: stage test</title>
+<!-- Proves common.js: moods, fog, sky, toon + grain, ink, wind, blob shadows, fitted shadow, grade, split compare.
+     ?compare=1 shows the split (left: plain Lambert, linear fog, flat sky), then the stage's own ?mood ?t ?split ?hud ?cam. -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { THREE, createStage, toonMat, inkOutline, blobShadow, windAt, PAL, patchMaterial } from './common.js';
+const compare = new URLSearchParams(location.search).get('compare') === '1';
+const stage = createStage({ title: 'Stage test', compare, camera: { target: [0, 1.2, 0], distance: 17 } });
+const { scene } = stage;
+
+// A tiny market square, built twice when comparing: once in the new look, once in a flat "current" look.
+function build(root, mat, outline, extras) {
+  const add = (geo, color, x, y, z, o = {}) => {
+    const m = new THREE.Mesh(geo, mat(color, o)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
+    if (o.ry) m.rotation.y = o.ry; root.add(m); if (outline && o.ink !== false) inkOutline(m, o.wind ? { wind: o.wind } : {}); return m;
+  };
+  const ground = add(new THREE.PlaneGeometry(160, 160, 1, 1).rotateX(-Math.PI / 2), 0xe6d6b6, 0, 0, 0, { ink: false });
+  ground.castShadow = false;
+  add(new THREE.CircleGeometry(7, 48).rotateX(-Math.PI / 2), PAL.grass, 0, .005, 0, { ink: false }).castShadow = false;
+  // stalls: body, roof, striped-colour awning that sways
+  [[-5, -3, PAL.red, .5], [4.5, -4, PAL.blue, -.4], [0, -7.5, PAL.yellow, 0]].forEach(([x, z, c, ry]) => {
+    const s = new THREE.Group(); s.position.set(x, 0, z); s.rotation.y = ry; root.add(s);
+    const sub = (geo, color, px, py, pz, o) => { const m = add(geo, color, px, py, pz, o); root.remove(m); s.add(m); return m; };
+    sub(new THREE.BoxGeometry(3, 1.6, 1.8), PAL.wood, 0, .8, 0);
+    sub(new THREE.BoxGeometry(3.2, .12, 2.2), PAL.cream, 0, 1.66, .1);
+    const aw = new THREE.BoxGeometry(3.4, .06, 1.4, 12, 1, 6); aw.translate(0, 0, .7); aw.rotateX(.35);
+    sub(aw, c, 0, 2.6, .9, { wind: { amount: .09, from: -.5, stiffness: 1.5 } });
+    [-1.5, 1.5].forEach(px => sub(new THREE.CylinderGeometry(.07, .07, 2.7, 8), PAL.wood, px, 1.35, 1.5));
+    if (extras) { const b = blobShadow({ radius: 2.1, squash: .75, opacity: .5 }); b.position.set(x, .012, z); b.rotation.y = ry; root.add(b); }
+  });
+  // fountain
+  add(new THREE.CylinderGeometry(2, 2.2, .7, 32), PAL.stone, 0, .35, 0);
+  add(new THREE.CylinderGeometry(.35, .5, 1.6, 16), PAL.stone, 0, 1.1, 0);
+  add(new THREE.SphereGeometry(.45, 20, 14), 0x7fb7e6, 0, 2.05, 0);
+  // trees: trunk + two cone tiers that sway
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2 + .3, r = 13 + (i % 3) * 5, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    add(new THREE.CylinderGeometry(.18, .25, 1.6, 8), PAL.wood, x, .8, z);
+    add(new THREE.ConeGeometry(1.4, 2.4, 10, 4).translate(0, 1.2, 0), 0x6fa64f, x, 1.4, z, { wind: { amount: .05, from: 0, stiffness: 2 } });
+    add(new THREE.ConeGeometry(1.0, 1.8, 10, 3).translate(0, .9, 0), 0x86bb5c, x, 2.7, z, { wind: { amount: .07, from: 0, stiffness: 2 } });
+  }
+  // far houses, for the fog's depth
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, r = 32 + (i % 4) * 9;
+    add(new THREE.BoxGeometry(5, 4 + (i % 3) * 2, 5), [PAL.cream, PAL.sand, 0xd9a07a][i % 3], Math.cos(a) * r, 2 + (i % 3), Math.sin(a) * r, { ry: a }); }
+}
+
+build(scene, (c, o) => toonMat(c, { wind: o.wind }), true, true);
+
+// movers: a "gerbil" ball that circles, with a blob shadow
+const gerbil = new THREE.Mesh(new THREE.SphereGeometry(.45, 24, 16), toonMat(0xc98b4f)); scene.add(gerbil); inkOutline(gerbil);
+const gb = blobShadow({ radius: .55 }); scene.add(gb);
+// a flag driven by the JS wind (proves windAt matches the field)
+const pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 4, 8), toonMat(PAL.wood)); pole.position.set(3, 2, 2.5); pole.castShadow = true; scene.add(pole); inkOutline(pole);
+const flag = new THREE.Mesh(new THREE.BoxGeometry(1.2, .7, .03).translate(.6, 0, 0), toonMat(PAL.red)); flag.position.set(3, 3.6, 2.5); scene.add(flag); inkOutline(flag);
+
+if (compare) {
+  const L = stage.left.scene;
+  L.background = new THREE.Color(0x9cc4e4); L.fog = new THREE.Fog(0xcfdcea, 20, 90);
+  L.add(new THREE.HemisphereLight(0xdde8ff, 0x777777, 1.2)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(-10, 20, 10); L.add(d);
+  build(L, c => new THREE.MeshLambertMaterial({ color: c }), false, false);
+}
+
+const tmp = new THREE.Vector3(), w = {};
+stage.onFrame((dt, t) => {
+  gerbil.position.set(Math.cos(t * .5) * 4.5, .45 + Math.abs(Math.sin(t * 5)) * .15, Math.sin(t * .5) * 4.5);
+  gb.position.set(gerbil.position.x, .012, gerbil.position.z);
+  windAt(flag.position, t, w);
+  flag.rotation.y = Math.atan2(-w.z, w.x) * .25 + w.flutter * .08; flag.rotation.x = w.flutter * .05;
+});
+stage.start();
+</script>
+</body></html>

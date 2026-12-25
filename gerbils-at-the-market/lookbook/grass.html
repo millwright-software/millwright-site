@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: grass and clutter</title>
+<!-- Grass and clutter: a lawn by a dry-stone wall and a path. Left: the current game's lawn. Right: the new one.
+     URL: ?mood=dawn|noon|golden|night  ?cheap (the touch path on a laptop)  plus the stage's
+     ?t ?split ?ui ?hud ?pr ?cam. CC0. -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { createStage } from './common.js';
+import { buildGrass, buildCurrent } from './grass.js';
+import { CHEAP } from './trees.js';
+const stage = createStage({ title: 'Grass and clutter', compare: true,
+  camera: { target: [0.4, .55, 0.0], distance: 9.2, yaw: 28, pitch: 17, minDist: 2.5, maxDist: 30 } });
+// one flag for the whole page: trees.js's CHEAP (touch, or ?cheap), so the lawn and the trees take the touch path together
+const cheap = CHEAP;
+buildGrass(stage, { cheap });
+buildCurrent(stage.left.scene);
+window.__stage = stage; // for the shot harness and console poking
+stage.start();
+</script>
+</body></html>

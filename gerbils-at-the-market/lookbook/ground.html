@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lookbook: ground</title>
+<!-- The ground: a dirt road worn into grass, meeting a cobbled town square. Left: today's paper look (env.js road strip,
+     paper-square.js cobble canvas). Right: one ground shader (ground.js) plus pebbles and tufts.
+     URL: the stage's ?mood ?t ?split ?ui ?hud ?pr ?cam, plus ?cheap=1 (the touch path on a laptop) and ?bench=1
+     (times the ground pass, full vs cheap vs a flat material; result in window.__bench and on screen). -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }</script>
+</head><body>
+<script type="module">
+import { THREE, createStage, isTouch, MOOD } from './common.js';
+import { buildGround, buildCurrent } from './ground.js';
+
+const Q = new URLSearchParams(location.search);
+const cheap = Q.has('cheap') ? Q.get('cheap') !== '0' : isTouch;
+// This page's golden hour, a touch further along than the shared row: the sun lower (longer shadows), the haze thinner
+// and warmer so the far hills stay colourful instead of going grey-green. Only this page's copy of MOOD changes.
+Object.assign(MOOD.golden, { sunEl: 13, fogDensity: .0082, fogCool: 0xc8bfb4, mist: .04 });
+const stage = createStage({ title: 'Ground: road meets the square' + (cheap ? ' (cheap path)' : ''), compare: true,
+  camera: { target: [-5, 0, 0], distance: 19, yaw: 68, pitch: 21, maxDist: 60 } });
+
+const G = buildGround(stage.scene, { cheap });
+stage.fitShadow(G.focusBox);
+
+// left half: today's look; its own shadow map drawn once (the stage's shadow flag is the right half's, so keep it)
+buildCurrent(stage.left.scene);
+let leftShadow = 3;
+stage.left.render = (r, cam) => {
+  const want = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = leftShadow > 0; if (leftShadow > 0) leftShadow--;
+  r.render(stage.left.scene, cam); r.shadowMap.needsUpdate = want;
+};
+
+stage.start();
+
+if (Q.has('bench')) {
+  // Times the full frame of the right view drawn full-screen with the ground shader full, cheap, and as a plain toon.
+  // GPU-synchronous (readPixels after each batch), so it's wall time per frame, comparable between variants.
+  const out = document.createElement('div'); out.className = 'lb-ui'; out.style.cssText = 'top:44px;left:14px;font:13px ui-monospace,monospace;white-space:pre';
+  document.body.appendChild(out);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  (async () => {
+    while (!window.__ready) await wait(100);
+    stage.setSplit(false); await wait(500);
+    const r = stage.renderer, gl = r.getContext(), px = new Uint8Array(4);
+    const cheapG = buildGround(new THREE.Scene(), { cheap: true }).groundMat, plain = new THREE.MeshToonMaterial({ color: 0x8cc067 });
+    const variants = [['full', G.groundMat], ['cheap', cheapG], ['flat toon', plain]], res = {};
+    for (let pass = 0; pass < 2; pass++) for (const [name, m] of variants) {
+      G.ground.material = m; stage.composer.render(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const N = 40, t0 = performance.now();
+      for (let i = 0; i < N; i++) stage.composer.render(0);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      if (pass) res[name] = +((performance.now() - t0) / N).toFixed(2);
+    }
+    G.ground.material = G.groundMat;
+    const w = r.domElement.width, h = r.domElement.height;
+    window.__bench = { ...res, px: `${w}x${h}`, groundFull: +(res.full - res['flat toon']).toFixed(2), groundCheap: +(res.cheap - res['flat toon']).toFixed(2) };
+    out.textContent = JSON.stringify(window.__bench, null, 1);
+  })();
+}
+</script>
+</body></html>
